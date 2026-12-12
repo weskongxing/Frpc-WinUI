@@ -40,6 +40,10 @@ public sealed partial class MainPage
     {
         var path = ConfigPath(k);
         foreach (var suffix in new[] { "", ".vault", ".bak" }) File.Delete(path + suffix);
+        RemoveEmptyProfileFolder(path);
+    }
+    static void RemoveEmptyProfileFolder(string path)
+    {
         var folder = Path.GetDirectoryName(path)!;
         if (Guid.TryParseExact(Path.GetFileName(folder), "N", out _) && Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
     }
@@ -104,6 +108,15 @@ public sealed partial class MainPage
         {
             try { Split(f, ReadProfile(f), true); } catch (Exception ex) { Warn(ex.Message); }
         }
+        foreach (var server in prefs.Servers)
+        {
+            var members = prefs.Files.Where(k => prefs.Links.GetValueOrDefault(k) == server).ToList();
+            var versions = members.Where(prefs.Versions.ContainsKey).Select(k => prefs.Versions[k]).Distinct().ToList();
+            if (versions.Count == 0) continue;
+            prefs.Versions.TryAdd(server, versions[0]);
+            if (versions.Count > 1) Warn(NameOf(server) + " 原有多个内核版本，已采用 " + prefs.Versions[server]);
+            foreach (var k in members) prefs.Versions.Remove(k);
+        }
     }
     readonly HashSet<string> removing = new();
     async void RemoveRecord(string k)
@@ -115,7 +128,7 @@ public sealed partial class MainPage
         removing.UnionWith(affected);
         try
         {
-            bool running = affected.Any(active.ContainsKey);
+            bool running = affected.Any(IsRunning);
             var prompt = !running ? "将永久删除本地配置文件" : server
                 ? "当前服务器正被一个或多个隧道使用，是否强制删除，这将永久删除本地配置文件"
                 : "当前隧道正在使用中，是否强制删除，这将永久删除本地配置文件";
@@ -130,21 +143,13 @@ public sealed partial class MainPage
                 keep = result == ContentDialogResult.Primary;
             }
             if (locked || !writable) throw new IOException("当前无法修改配置");
-            foreach (var id in affected)
-            {
-                if (!active.TryGetValue(id, out var process)) continue;
-                restarting.Remove(process);
-                if (!process.HasExited) process.Kill(true);
-            }
-            // Let the exit handlers release temporary files before removing profiles.
-            for (int i = 0; i < 200 && affected.Any(active.ContainsKey); i++) await Task.Delay(25);
-            if (affected.Any(active.ContainsKey)) throw new IOException("隧道未能及时停止，已保留配置");
             var snapshot = JsonSerializer.Serialize(prefs);
             // Missing keys identify legacy profiles. Empty values mean deliberately detached.
-            if (keep) foreach (var id in affected) prefs.Links[id] = "";
+            if (keep) foreach (var id in affected) { prefs.Links[id] = ""; prefs.Auto.Remove(id); }
             var deleted = server && !keep ? affected.Append(k).ToArray() : new[] { k };
             foreach (var id in deleted) Forget(id);
             try { Persist(); } catch { prefs = JsonSerializer.Deserialize<Options>(snapshot)!; throw; }
+            SyncGroups();
             var errors = new List<string>();
             foreach (var id in deleted)
             {
@@ -166,6 +171,7 @@ public sealed partial class MainPage
             var info = Cloud(id) ? null : Model(id, ReadProfile(id));
             string address = info == null ? "Cloudflare Tunnel" : (info["serverAddr"]?.ToString() ?? "127.0.0.1") + ":" + (info["serverPort"]?.ToString() ?? "7000");
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            actions.Children.Add(Btn("内核 · " + prefs.Versions.GetValueOrDefault(id, "默认"), () => Choose(id)));
             actions.Children.Add(Btn("编辑", () => ServerForm(Cloud(id), id)));
             actions.Children.Add(Btn("复制", () =>
             {
@@ -206,7 +212,7 @@ public sealed partial class MainPage
             if (id == null) CreateRecord(true, cloud, name.Text.Trim(), raw);
             else { WriteProfile(id, raw); prefs.Names[id] = name.Text.Trim(); }
             Persist(); Render();
-            if (id != null && active.Keys.Any(k => ServerFor(k) == id)) Warn("重启关联隧道后生效。");
+            if (id != null) SyncGroups();
         }
         catch (Exception ex) { Warn(ex.Message); }
     }

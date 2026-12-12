@@ -26,7 +26,7 @@ public sealed partial class MainPage
             c.SelectionChanged += (_, _) => { set(c.SelectedIndex <= 0 ? "" : (string)c.SelectedItem); Filter(); };
             bar.Children.Add(c);
         }
-        Combo("全部隧道", prefs.Files.Select(NameOf).Distinct().ToArray(), instance, s => instance = s);
+        Combo("全部服务器", prefs.Servers.Select(NameOf).Distinct().ToArray(), instance, s => instance = s);
         Combo("全部级别", ["DEBUG", "INFO", "WARN", "ERROR"], level, s => level = s);
         var toggle = CompactSwitch(live);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, L("实时"));
@@ -45,7 +45,8 @@ public sealed partial class MainPage
             try { var data = new DataPackage(); data.SetText(console.Text); Clipboard.SetContent(data); } catch (Exception e) { Warn(e.Message); }
         }));
         Tools.Children.Add(Btn("清空", () => { logs.Clear(); Filter(); }));
-        Body.Children.Add(query); Body.Children.Add(bar);
+        LogFilters.Children.Add(query);
+        LogFilters.Children.Add(bar);
         console.IsTextSelectionEnabled = true; console.FontFamily = new FontFamily("Consolas");
         Body.Children.Add(console); Filter();
     }

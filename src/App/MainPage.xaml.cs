@@ -29,6 +29,7 @@ public sealed partial class MainPage : Page
         public Dictionary<string, string> Links { get; set; } = new();
         public bool MinTray { get; set; }
         public bool CloseTray { get; set; } = true; public bool Banner { get; set; } = true;
+        public bool? LaunchConnections { get; set; }
         public HashSet<string> Auto { get; set; } = new();
         public Dictionary<string, string> Versions { get; set; } = new();
         public int? Accent { get; set; }
@@ -47,6 +48,8 @@ public sealed partial class MainPage : Page
         {
             Directory.CreateDirectory(Data);
             if (File.Exists(Settings)) prefs = JsonSerializer.Deserialize<Options>(File.ReadAllText(Settings)) ?? new();
+            // Auto retains the 1.0.0 per-tunnel flags. Only infer the global setting once.
+            prefs.LaunchConnections ??= prefs.Auto.Count > 0;
             Cleanup(); writable = true; Migrate();
         }
         catch (Exception ex) { Warn(ex.Message); }
@@ -58,10 +61,12 @@ public sealed partial class MainPage : Page
         MainWindow.Current.Caption.PaneToggleRequested += (_, _) => { if (!locked) Nav.IsPaneOpen = !Nav.IsPaneOpen; };
         MainWindow.Current.History.Click += (_, _) => { if (!locked && back.Count > 0) { returning = true; Nav.SelectedItem = back.Pop(); } };
         Nav.ItemInvoked += (_, e) => { if (!locked && e.InvokedItemContainer == AboutItem) ShowAbout(); };
+        InitializeUptime();
         SetupTray(); Localize(); Nav.SelectionChanged += (_, e) =>
         {
             if (!returning && last != null && last != e.SelectedItem) back.Push(last);
             returning = false; last = e.SelectedItem; MainWindow.Current.History.IsEnabled = back.Count > 0;
+            if (tab == "内核") Notice.IsOpen = false;
             tab = e.IsSettingsSelected ? "设置" : (e.SelectedItem as NavigationViewItem)?.Tag?.ToString() ?? "首页";
             DispatcherQueue.TryEnqueue(Render);
         };
@@ -87,7 +92,9 @@ public sealed partial class MainPage : Page
         if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         b.Click += (_, _) => a(); return b;
     }
-    void Row(string title, string detail, FrameworkElement control)
+    void Row(string title, string detail, FrameworkElement control) =>
+        Body.Children.Add(MakeRow(title, detail, control));
+    Grid MakeRow(string title, string detail, FrameworkElement control)
     {
         var grid = new Grid { Padding = new Thickness(16), ColumnSpacing = 12, CornerRadius = new CornerRadius(7), Background = (Brush)ResourcesOrDefault("CardBackgroundFillColorDefaultBrush") };
         grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -97,7 +104,7 @@ public sealed partial class MainPage : Page
         var stack = new StackPanel { Spacing = 3 };
         stack.Children.Add(Label(title, 16));
         var desc = Label(detail, 12); desc.Opacity = .75; stack.Children.Add(desc);
-        Grid.SetColumn(stack, 1); grid.Children.Add(stack); Grid.SetColumn(control, 2); grid.Children.Add(control); Body.Children.Add(grid);
+        Grid.SetColumn(stack, 1); grid.Children.Add(stack); Grid.SetColumn(control, 2); grid.Children.Add(control); return grid;
     }
     object ResourcesOrDefault(string key) => Application.Current.Resources[key];
     void Appearance()
@@ -135,10 +142,16 @@ public sealed partial class MainPage : Page
     }
     void Render()
     {
-        Heading.Text = L(tab); Tools.Children.Clear(); Body.Children.Clear(); states.Clear(); buttons.Clear(); Scroller.ChangeView(null, 0, null);
+        uptimeTimer.Stop();
+        uptimePanel = null;
+        LogFilters.Children.Clear();
+        LogFilters.Visibility = tab == "日志" ? Visibility.Visible : Visibility.Collapsed;
+        LaunchButton.Visibility = Visibility.Collapsed;
+        if (tab != "隧道") ResetSelection();
+        Heading.Text = L(tab); Tools.Children.Clear(); Body.Children.Clear(); states.Clear();  Scroller.ChangeView(null, 0, null);
         if (tab == "设置")
         {
-            Body.Children.Add(Label("版本和更新", 19)); Row("Frpc WinUI  ·  1.0.0", "GitHub Releases   /   Windows x64", Btn("检查更新", CheckUpdate)); Row("导入配置", "TOML、YAML、JSON", Btn("导入配置", Import)); Behavior(); Security();
+            Body.Children.Add(Label("版本和更新", 19)); Row("Frpc WinUI  ·  1.1.0", "GitHub Releases   /   Windows x64", Btn("检查更新", CheckUpdate)); Row("导入配置", "TOML、YAML、JSON", Btn("导入配置", Import)); Behavior(); Security();
             Row("主密码", Protected ? (master == null ? "已加密 · 等待解锁" : "已解锁 · 停止全部隧道后可锁定") : "便携明文存储，启用后加密配置文件", master == null ? Btn(Protected ? "解锁" : "启用", Unlock) : Btn("锁定", Lock));
             if (master != null) Row("管理主密码", "更改密码或恢复为便携明文存储", Btn("管理", ChangeMaster));
             Body.Children.Add(Label("外观和布局", 19));
@@ -163,8 +176,6 @@ public sealed partial class MainPage : Page
         }
         if (tab == "首页")
         {
-            if (prefs.Files.Count > 0) Tools.Children.Add(Btn("全部启动", () => { foreach (var f in prefs.Files) Start(f); }));
-            if (prefs.Files.Count > 0) Tools.Children.Add(Btn("全部停止", () => { foreach (var p in active.Values.ToArray()) Stop(p); }));
             if (prefs.Banner)
             {
                 var banner = new Grid { Padding = new Thickness(24, 32, 24, 32), CornerRadius = new CornerRadius(9) };
@@ -177,31 +188,29 @@ public sealed partial class MainPage : Page
             }
             else Tools.Children.Add(Btn("展开", () => { prefs.Banner = true; Save(); DispatcherQueue.TryEnqueue(Render); }));
             Cards();
+            BuildUptime();
+            LaunchButton.Visibility = Visibility.Visible;
         }
+        else if (prefs.Files.Count > 0) TunnelRows();
         if (prefs.Files.Count == 0) GettingStarted();
-        var search = new TextBox { PlaceholderText = L("搜索隧道或服务器") };
-        var rows = new List<(UIElement row, string text)>();
-        if (tab == "隧道" && prefs.Files.Count > 0) Body.Children.Add(search);
-        search.TextChanged += (_, _) => { foreach (var entry in rows) entry.row.Visibility = entry.text.Contains(search.Text, StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed; };
-        foreach (var f in prefs.Files)
-        {
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            states[f] = Label(""); actions.Children.Add(states[f]);
-            if (tab == "隧道") Actions(f, actions);
-            actions.Children.Add(buttons[f] = Btn("启动", () => { if (active.TryGetValue(f, out var proc)) Stop(proc); else Start(f); }));
-            var linked = prefs.Links.TryGetValue(f, out var id) && prefs.Servers.Contains(id);
-            buttons[f].IsEnabled = linked;
-            var serverName = linked ? NameOf(id!) : L("未选择服务器");
-            Row(NameOf(f), serverName + "   ·   " + Engine(f) + "   ·   " + prefs.Versions.GetValueOrDefault(f, "默认") + (prefs.Auto.Contains(f) ? "   ·   自动启动" : ""), actions); rows.Add((Body.Children.Last(), NameOf(f) + " " + serverName + " " + Engine(f)));
-        }
         Refresh();
     }
     void Refresh()
     {
-        stats[0].Text = prefs.Files.Count.ToString(); stats[1].Text = active.Count.ToString(); stats[2].Text = (prefs.Files.Count - active.Count).ToString();
-        summary.Text = prefs.Files.Count == 0 ? (locale == 2 ? "Create your first connection" : L("创建第一个连接")) : locale == 2 ? $"{active.Count} running   /   {prefs.Files.Count} tunnels" : L($"{active.Count} 个进程运行中    /    {prefs.Files.Count} 个隧道");
-        foreach (var (id, button) in buttons) button.Content = L(active.ContainsKey(id) ? "停止" : "启动");
-        foreach (var (key, view) in states) view.Text = L(active.ContainsKey(key) ? "运行中" : "已停止");
+        UpdateUptime();
+        int running = prefs.Files.Count(IsRunning);
+        stats[0].Text = prefs.Files.Count.ToString();
+        stats[1].Text = running.ToString();
+        stats[2].Text = (prefs.Files.Count - running).ToString();
+        summary.Text = locale == 2 ? $"{active.Count} processes   /   {prefs.Auto.Count} enabled"
+            : L($"{active.Count} 个进程运行中    /    {prefs.Auto.Count} 条隧道已启用");
+        bool canStop = connected || active.Count > 0;
+        LaunchText.Text = L(canStop ? "停止" : "一键启动");
+        PlayIcon.Visibility = canStop ? Visibility.Collapsed : Visibility.Visible;
+        StopIcon.Visibility = canStop ? Visibility.Visible : Visibility.Collapsed;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(LaunchButton, LaunchText.Text);
+        foreach (var (key, view) in states)
+            view.Text = L(IsRunning(key) ? "运行中" : Enabled(key) ? "已停止" : "已禁用");
     }
     async void Import()
     {
@@ -221,22 +230,13 @@ public sealed partial class MainPage : Page
         if (logs.Count >= 500) logs.Dequeue();
         logs.Enqueue(DateTime.Now.ToString("HH:mm:ss") + "   " + line); if (tab == "日志" && live) Filter();
     }
-    readonly HashSet<Process> restarting = new();
-    void RestartIfRunning(string key)
-    {
-        if (!active.TryGetValue(key, out var process) || process.HasExited) return;
-        restarting.Add(process);
-        try { process.Kill(true); }
-        catch (Exception ex) { restarting.Remove(process); Warn(ex.Message); }
-    }
     void Stop(Process proc)
     {
-        restarting.Remove(proc);
         try { if (!proc.HasExited) proc.Kill(true); } catch (Exception ex) { Warn(ex.Message); }
     }
-    void Start(string key)
+    void Start(string key, GroupPlan plan)
     {
-        if (locked || removing.Contains(key) || active.ContainsKey(key) || !prefs.Files.Contains(key) || !prefs.Servers.Contains(prefs.Links.GetValueOrDefault(key, ""))) return;
+        if (active.ContainsKey(key) || exiting || !connected) return;
         RuntimeFile? runtime = null;
         try
         {
@@ -259,11 +259,11 @@ public sealed partial class MainPage : Page
             if (Cloud(key))
             {
                 foreach (var a in new[] { "tunnel", "--no-autoupdate", "run" }) proc.StartInfo.ArgumentList.Add(a);
-                proc.StartInfo.Environment["TUNNEL_TOKEN"] = Compose(key).Trim();
+                proc.StartInfo.Environment["TUNNEL_TOKEN"] = ReadProfile(key).Trim();
             }
             else
             {
-                runtime = Materialize(key);
+                runtime = Materialize(key, plan.Text);
                 proc.StartInfo.ArgumentList.Add("-c"); proc.StartInfo.ArgumentList.Add(runtime.Path);
             }
             void Line(object _, DataReceivedEventArgs e)
@@ -274,16 +274,28 @@ public sealed partial class MainPage : Page
             proc.Exited += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
                 if (active.GetValueOrDefault(key) != proc) return;
-                runtime?.Dispose(); pendingFiles.Remove(key); active.Remove(key); Log(name + "   已退出 " + proc.ExitCode); proc.Dispose(); Refresh();
-                if (restarting.Remove(proc) && !exiting && prefs.Files.Contains(key)) Start(key);
+                runtime?.Dispose();
+                pendingFiles.Remove(key);
+                active.Remove(key);
+                Log(name + "   已退出 " + proc.ExitCode);
+                proc.Dispose();
+                sessions.Remove(key);
+                if (!syncing && active.Count == 0) connected = false;
+                Refresh();
             });
             try
             {
-                proc.Start(); active[key] = proc; Log(name + "   正在启动 " + Engine(key));
+                CoreJob.Start(proc);
+                active[key] = proc;
+                sessions[key] = plan.Session;
+                Log(name + "   正在启动 " + Engine(key));
                 if (runtime != null)
                 {
                     pendingFiles[key] = runtime;
-                    _ = Task.Delay(10000).ContinueWith(_ => runtime.Dispose());
+                    _ = Task.Delay(10000).ContinueWith(_ => DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (!reloading.Contains(runtime)) runtime.Dispose();
+                    }));
                 }
                 proc.BeginOutputReadLine(); proc.BeginErrorReadLine(); Refresh();
             }

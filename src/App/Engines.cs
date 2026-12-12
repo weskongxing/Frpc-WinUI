@@ -7,7 +7,12 @@ namespace FrpcWinUI;
 
 public sealed partial class MainPage
 {
-    static readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(4), DefaultRequestHeaders = { { "User-Agent", "Frpc-WinUI/1.0.0" } } };
+    void EngineNotice(string message)
+    {
+        if (tab == "内核") Warn(message);
+    }
+
+    static readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(4), DefaultRequestHeaders = { { "User-Agent", "Frpc-WinUI/1.1.0" } } };
     readonly HashSet<string> downloading = new();
     static string Digest(string file)
     {
@@ -61,7 +66,7 @@ public sealed partial class MainPage
                 finally { File.Delete(tmp); }
             }
         }
-        catch (Exception ex) { Warn(ex.Message); }
+        catch (Exception ex) { EngineNotice(ex.Message); }
     }
     async void RemoveEngine(string engine, string file)
     {
@@ -88,7 +93,7 @@ public sealed partial class MainPage
                     File.Move(path, temporary);
                     staged.Add(path, temporary);
                 }
-                foreach (var id in prefs.Files.Where(id => targets.Contains(Binary(id), StringComparer.OrdinalIgnoreCase)))
+                foreach (var id in Records.Where(id => targets.Contains(Binary(id), StringComparer.OrdinalIgnoreCase)))
                     prefs.Versions.Remove(id);
                 Persist();
             }
@@ -106,7 +111,7 @@ public sealed partial class MainPage
             }
             Render();
         }
-        catch (Exception ex) { Warn(ex.Message); }
+        catch (Exception ex) { EngineNotice(ex.Message); }
     }
 
     StackPanel EngineActions(string engine, string file, Button action)
@@ -148,7 +153,7 @@ public sealed partial class MainPage
             var dst = Core(engine, "默认");
             File.Copy(file, dst + ".new", true); File.Move(dst + ".new", dst, true); Render();
         }
-        catch (Exception ex) { Warn(ex.Message); }
+        catch (Exception ex) { EngineNotice(ex.Message); }
     }
     async void Install(string engine, Button button)
     {
@@ -200,9 +205,9 @@ public sealed partial class MainPage
             }
             finally { File.Delete(tmp); }
             if (tab == "内核") Render();
-            Warn("已验证并安装 " + engine + " " + v);
+            EngineNotice("已验证并安装 " + engine + " " + v);
         }
-        catch (Exception ex) { Warn(ex.Message); }
+        catch (Exception ex) { EngineNotice(ex.Message); }
         finally { downloading.Remove(engine); button.Content = L("获取版本"); button.IsEnabled = true; if (tab == "内核") Render(); }
     }
 }

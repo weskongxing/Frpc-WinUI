@@ -5,7 +5,7 @@ namespace FrpcWinUI;
 public sealed partial class MainPage
 {
 
-    readonly Dictionary<string, Button> buttons = new();
+
     string NameOf(string key) => prefs.Names.GetValueOrDefault(key, Path.GetFileNameWithoutExtension(key));
     void More(string key, Action<string, Action> add)
     {

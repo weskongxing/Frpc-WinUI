@@ -4,15 +4,13 @@ Set-Location $PSScriptRoot
 Add-Type -AssemblyName UIAutomationClient
 foreach($edition in 'Lite','Full'){
  $temp=Join-Path $PWD ("artifacts/测试 "+[guid]::NewGuid())
- [IO.Compression.ZipFile]::ExtractToDirectory("$PWD/artifacts/Frpc-WinUI-1.0.0-x64-$edition.zip",$temp)
+ [IO.Compression.ZipFile]::ExtractToDirectory("$PWD/artifacts/Frpc-WinUI-1.1.0-x64-$edition.zip",$temp)
  New-Item -ItemType Directory "$temp/data" | Out-Null
  '{"CloseTray":false,"Files":["data/test.toml"]}'|Set-Content "$temp/data/settings.json"
- if($AutoStart){
-    $config=Get-Content "$temp/data/settings.json"|ConvertFrom-Json -AsHashtable
-    $config.AutoConnect=$false
-    $config.Auto=@('data/test.toml')
-    $config|ConvertTo-Json|Set-Content "$temp/data/settings.json"
- }
+ $config=Get-Content "$temp/data/settings.json"|ConvertFrom-Json -AsHashtable
+ $config.Auto=@('data/test.toml')
+ if(!$AutoStart){$config.LaunchConnections=$false}
+ $config|ConvertTo-Json|Set-Content "$temp/data/settings.json"
  if($Navigation){
     $config=Get-Content "$temp/data/settings.json"|ConvertFrom-Json -AsHashtable
     $config.Material=3
@@ -55,11 +53,11 @@ foreach($edition in 'Lite','Full'){
  Start-Sleep -Seconds 3
  $gui.Refresh()
  $deadline=[datetime]::UtcNow.AddSeconds(25)
- while(!$gui.HasExited -and !$gui.MainWindowHandle -and [datetime]::UtcNow -lt $deadline){
+ while(!$gui.HasExited -and $gui.MainWindowHandle -eq [IntPtr]::Zero -and [datetime]::UtcNow -lt $deadline){
     Start-Sleep -Milliseconds 250
     $gui.Refresh()
  }
- if(!$gui.MainWindowHandle){throw "$edition window unavailable, exit $($gui.ExitCode)"}
+ if($gui.MainWindowHandle -eq [IntPtr]::Zero){throw "$edition window unavailable, exit $($gui.ExitCode)"}
  "$edition $($gui.MainWindowTitle) exit $($gui.ExitCode)"
  $root=[Windows.Automation.AutomationElement]::FromHandle($gui.MainWindowHandle)
  function Invoke-TestControl($name){
@@ -102,7 +100,7 @@ foreach($edition in 'Lite','Full'){
     }
  }
  if($gui.MainWindowTitle -ne 'Frpc WinUI'){throw 'Unexpected title'}
- if(!$AutoStart){Invoke-TestControl '全部启动'}
+ if(!$AutoStart){Invoke-TestControl '一键启动'}
  Start-Sleep -Seconds 2
  $client=[Net.Sockets.TcpClient]::new('127.0.0.1',$forward)
  $client.GetStream().WriteByte(47)
@@ -114,7 +112,7 @@ foreach($edition in 'Lite','Full'){
  $client.ReceiveTimeout=3000
  if($client.GetStream().ReadByte() -ne 91){throw 'Reverse mismatch'}
  $a.Result.Dispose()
- Invoke-TestControl '全部停止'
+ Invoke-TestControl '停止'
  Start-Sleep -Milliseconds 800
  if(Get-ChildItem -LiteralPath "$temp/data" -Filter '.runtime-*' -Force){throw 'runtime leak'}
  "$edition PASS encrypted=$Encrypted"

@@ -16,7 +16,7 @@ foreach($flavor in 'Lite','Full'){
  Copy-Item artifacts/core/frp_0.72.1_windows_amd64/frpc.exe $out
  Copy-Item artifacts/core/frp_0.72.1_windows_amd64/LICENSE "$out/frp-LICENSE.txt"
  if(Test-Path "$out/data"){throw "Refusing to package user data"}
- $zip=Join-Path $PWD "artifacts/Frpc-WinUI-1.0.0-x64-$flavor.zip"
+ $zip=Join-Path $PWD "artifacts/Frpc-WinUI-1.1.0-x64-$flavor.zip"
  $stage="$zip.$([guid]::NewGuid()).tmp"
  [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $out).Path,$stage)
  [IO.File]::Move($stage,$zip,$true)

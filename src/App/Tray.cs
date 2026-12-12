@@ -35,8 +35,8 @@ public sealed partial class MainPage
             }
             Item("显示主窗口", Show);
             context.Items.Add(new Forms.ToolStripSeparator());
-            Item("全部启动", () => { foreach (var f in prefs.Files) Start(f); });
-            Item("全部停止", () => { foreach (var p in active.Values.ToArray()) Stop(p); });
+            Item("全部启动", () => SetConnected(true));
+            Item("全部停止", () => SetConnected(false));
             context.Items.Add(new Forms.ToolStripSeparator());
             Item("退出", () => { exiting = true; win.Close(); });
             tray = new Forms.NotifyIcon
@@ -86,6 +86,7 @@ public sealed partial class MainPage
             if (v) writer.SetValue(name, command);
             else if (writer.GetValue(name) as string == command) writer.DeleteValue(name, false);
         });
+        Switch("自动启动", "打开软件后连接已启用的隧道", prefs.LaunchConnections == true, v => prefs.LaunchConnections = v);
         Switch("静默启动", "启动后隐藏到系统托盘", prefs.Silent, v => prefs.Silent = v);
         Switch("最小化到系统托盘", "隐藏任务栏按钮并保留后台连接", prefs.MinTray, v => prefs.MinTray = v);
         Switch("关闭主窗口时最小化到托盘", "从托盘菜单选择退出以停止运行", prefs.CloseTray, v => prefs.CloseTray = v);

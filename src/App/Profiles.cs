@@ -97,9 +97,9 @@ public sealed partial class MainPage
             if (k == null || duplicate)
             {
                 var created = CreateRecord(false, cloud, name.Text.Trim(), value, selected);
-                if (k != null) prefs.Versions[created] = prefs.Versions.GetValueOrDefault(k, "默认");
+                prefs.Auto.Add(created);
                 try { Persist(); } catch { Forget(created); Erase(created); throw; }
-                Render(); Start(created);
+                Render(); SyncGroups();
             }
             else
             {
@@ -114,7 +114,7 @@ public sealed partial class MainPage
                     prefs.Names[k] = previousName; prefs.Links[k] = previousServer; WriteProfile(k, original); throw;
                 }
                 Render();
-                RestartIfRunning(k);
+                SyncGroups();
             }
         }
         catch (Exception ex) { Warn(ex.Message); }
@@ -135,8 +135,9 @@ public sealed partial class MainPage
         try
         {
             using var runtime = Materialize(k);
-            var si = new ProcessStartInfo(Binary(k)) { ArgumentList = { "verify", "-c", runtime.Path }, WorkingDirectory = Path.GetDirectoryName(runtime.Path)!, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            using var process = Process.Start(si)!;
+            var si = new ProcessStartInfo(Binary(ServerFor(k))) { ArgumentList = { "verify", "-c", runtime.Path }, WorkingDirectory = Path.GetDirectoryName(runtime.Path)!, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using var process = new Process { StartInfo = si };
+            CoreJob.Start(process);
             var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
             using var timeout = new CancellationTokenSource(15000);
             try { await process.WaitForExitAsync(timeout.Token); } catch { process.Kill(true); throw; }
@@ -155,8 +156,6 @@ public sealed partial class MainPage
         Add("编辑", () => Form(k, Cloud(k)));
         if (!Cloud(k)) { Add("校验配置", () => Verify(k)); Add("导出 TOML", () => Export(k)); }
         More(k, Add);
-        Add("选择内核版本", () => Choose(k));
-        Add(prefs.Auto.Contains(k) ? "取消自动启动" : "随客户端启动", () => { if (!prefs.Auto.Remove(k)) prefs.Auto.Add(k); Save(); Render(); });
         Add("删除", () => RemoveRecord(k));
         actions.Children.Add(new Button { Content = "•••", Flyout = menu });
     }

@@ -182,10 +182,10 @@ public sealed partial class MainPage
             if (temporary) try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
-    RuntimeFile Materialize(string k)
+    RuntimeFile Materialize(string k, string? content = null)
     {
         var path = ConfigPath(k);
-        var text = Compose(k);
+        var text = content ?? Compose(k);
         var tmp = Path.Combine(Path.GetDirectoryName(path)!, ".runtime-" + Environment.ProcessId + "-" + Guid.NewGuid().ToString("N") + Path.GetExtension(path));
         var file = new RuntimeFile(tmp, true);
         try
@@ -218,6 +218,6 @@ public sealed partial class MainPage
     void AutoStart()
     {
         if (Protected && master == null) return;
-        foreach (var k in prefs.Files.Where(prefs.Auto.Contains)) Start(k);
+        if (prefs.LaunchConnections == true && prefs.Files.Any(Enabled)) SetConnected(true);
     }
 }
