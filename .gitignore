@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/data/
+**/cores/
+*.log
+*.zip
+*.user
+.vs/
+artifacts/
+*.exe
+*.pem
