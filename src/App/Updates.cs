@@ -35,7 +35,7 @@ public sealed partial class MainPage
             var signature = await http.GetByteArrayAsync(url + "manifest.sig");
             var pack = Release.Verify(manifest, signature, Trust.PublicKey, edition, Trust.Installed, tag);
             if (locked || await Dialog("发现新版本 " + tag, Label($"{edition}  ·  {pack.Size / 1048576.0:F1} MB\n下载后客户端会重新启动。保留当前配置和内核。"), "下载并安装").ShowAsync() != ContentDialogResult.Primary) return;
-            if (active.Count != 0) throw new Exception("请先停止全部实例");
+            if (active.Count != 0) throw new Exception("请先停止全部隧道");
             var job = Path.Combine(Data, "updates", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(job);
             File.WriteAllBytes(Path.Combine(job, "manifest.json"), manifest);
             File.WriteAllBytes(Path.Combine(job, "manifest.sig"), signature);

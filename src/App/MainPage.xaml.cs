@@ -26,6 +26,8 @@ public sealed partial class MainPage : Page
         public Dictionary<string, string> Names { get; set; } = new();
         public bool Silent { get; set; }
         public bool AutoConnect { get; set; } = true;
+        public List<string> Servers { get; set; } = new();
+        public Dictionary<string, string> Links { get; set; } = new();
         public bool MinTray { get; set; }
         public bool CloseTray { get; set; } = true; public bool Banner { get; set; } = true;
         public HashSet<string> Auto { get; set; } = new();
@@ -46,7 +48,7 @@ public sealed partial class MainPage : Page
         {
             Directory.CreateDirectory(Data);
             if (File.Exists(Settings)) prefs = JsonSerializer.Deserialize<Options>(File.ReadAllText(Settings)) ?? new();
-            Cleanup(); writable = true;
+            Cleanup(); writable = true; Migrate();
         }
         catch (Exception ex) { Warn(ex.Message); }
         Appearance();
@@ -64,7 +66,7 @@ public sealed partial class MainPage : Page
         };
         Nav.SelectedItem = Nav.MenuItems[0];
         Loaded += (_, _) => { Watch(); if (prefs.Silent && tray != null) DispatcherQueue.TryEnqueue(() => MainWindow.Current.AppWindow.Hide()); try { Healthy(); } catch (Exception ex) { Warn(ex.Message); } };
-        MainWindow.Current.Closed += (_, _) => { exiting = true; StopDiscovery(); foreach (var p in active.Values.ToArray()) Stop(p); foreach (var file in pendingFiles.Values) file.Dispose(); };
+        MainWindow.Current.Closed += (_, _) => { exiting = true; foreach (var p in active.Values.ToArray()) Stop(p); foreach (var file in pendingFiles.Values) file.Dispose(); };
     }
     void Warn(string msg) { Notice.Message = L(msg); Notice.IsOpen = true; }
     void Save()
@@ -116,11 +118,11 @@ public sealed partial class MainPage : Page
     }
     void Render()
     {
-        StopDiscovery(); Heading.Text = L(tab); Tools.Children.Clear(); Body.Children.Clear(); states.Clear(); buttons.Clear(); Scroller.ChangeView(null, 0, null);
+        Heading.Text = L(tab); Tools.Children.Clear(); Body.Children.Clear(); states.Clear(); buttons.Clear(); Scroller.ChangeView(null, 0, null);
         if (tab == "设置")
         {
-            Body.Children.Add(Label("版本和更新", 19)); Row("Frpc WinUI  ·  0.0.1", "GitHub Releases   /   Windows x64", Btn("检查更新", CheckUpdate)); Behavior(); Security();
-            Row("主密码", Protected ? (master == null ? "已加密 · 等待解锁" : "已解锁 · 停止全部实例后可锁定") : "便携明文存储，启用后加密配置文件", master == null ? Btn(Protected ? "解锁" : "启用", Unlock) : Btn("锁定", Lock));
+            Body.Children.Add(Label("版本和更新", 19)); Row("Frpc WinUI  ·  0.0.1", "GitHub Releases   /   Windows x64", Btn("检查更新", CheckUpdate)); Row("导入配置", "TOML、YAML、JSON", Btn("导入配置", Import)); Behavior(); Security();
+            Row("主密码", Protected ? (master == null ? "已加密 · 等待解锁" : "已解锁 · 停止全部隧道后可锁定") : "便携明文存储，启用后加密配置文件", master == null ? Btn(Protected ? "解锁" : "启用", Unlock) : Btn("锁定", Lock));
             if (master != null) Row("管理主密码", "更改密码或恢复为便携明文存储", Btn("管理", ChangeMaster));
             Body.Children.Add(Label("外观和布局", 19));
             Pick("界面语言", "切换界面显示语言", ["简体中文", "繁體中文", "English"], prefs.Language, v => { prefs.Language = v; Localize(); DispatcherQueue.TryEnqueue(Render); });
@@ -137,19 +139,17 @@ public sealed partial class MainPage : Page
         {
             Journal(); return;
         }
-        if (Protected && master == null) { Row("配置已锁定", "解锁后才能启动和编辑实例", Btn("解锁", Unlock, true)); return; }
-        if (tab == "代理") { try { Proxies(); } catch (Exception ex) { Warn(ex.Message); } return; }
-        if (tab == "发现") { Discover(); return; }
-        if (tab == "实例")
+        if (Protected && master == null) { Row("配置已锁定", "解锁后才能启动和编辑隧道", Btn("解锁", Unlock, true)); return; }
+        if (tab == "代理") { try { Servers(); } catch (Exception ex) { Warn(ex.Message); } return; }
+        if (tab == "隧道" && prefs.Files.Count > 0)
         {
-            Tools.Children.Add(Btn("新建 frpc", () => Form(null)));
-            Tools.Children.Add(Btn("Cloudflare", () => Form(null, true)));
+            Tools.Children.Add(Btn("新建 frp 隧道", () => Form(null), true));
+            Tools.Children.Add(Btn("Cloudflare Tunnel", () => Form(null, true)));
         }
-        Tools.Children.Add(Btn("导入配置", Import, true));
         if (tab == "首页")
         {
-            Tools.Children.Add(Btn("全部启动", () => { foreach (var f in prefs.Files) Start(f); }));
-            Tools.Children.Add(Btn("全部停止", () => { foreach (var p in active.Values.ToArray()) Stop(p); }));
+            if (prefs.Files.Count > 0) Tools.Children.Add(Btn("全部启动", () => { foreach (var f in prefs.Files) Start(f); }));
+            if (prefs.Files.Count > 0) Tools.Children.Add(Btn("全部停止", () => { foreach (var p in active.Values.ToArray()) Stop(p); }));
             if (prefs.Banner)
             {
                 var banner = new Grid { Padding = new Thickness(24, 32, 24, 32), CornerRadius = new CornerRadius(9) };
@@ -164,20 +164,25 @@ public sealed partial class MainPage : Page
             Cards();
         }
         if (prefs.Files.Count == 0) GettingStarted();
+        var search = new TextBox { PlaceholderText = L("搜索隧道或服务器") };
+        var rows = new List<(UIElement row, string text)>();
+        if (tab == "隧道" && prefs.Files.Count > 0) Body.Children.Add(search);
+        search.TextChanged += (_, _) => { foreach (var entry in rows) entry.row.Visibility = entry.text.Contains(search.Text, StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed; };
         foreach (var f in prefs.Files)
         {
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             states[f] = Label(""); actions.Children.Add(states[f]);
-            if (tab == "实例") Actions(f, actions);
+            if (tab == "隧道") Actions(f, actions);
             actions.Children.Add(buttons[f] = Btn("启动", () => { if (active.TryGetValue(f, out var proc)) Stop(proc); else Start(f); }));
-            Row(NameOf(f), Engine(f) + "   ·   " + prefs.Versions.GetValueOrDefault(f, "默认") + (prefs.Auto.Contains(f) ? "   ·   自动启动" : ""), actions);
+            var serverName = prefs.Links.TryGetValue(f, out var id) ? NameOf(id) : "待迁移";
+            Row(NameOf(f), serverName + "   ·   " + Engine(f) + "   ·   " + prefs.Versions.GetValueOrDefault(f, "默认") + (prefs.Auto.Contains(f) ? "   ·   自动启动" : ""), actions); rows.Add((Body.Children.Last(), NameOf(f) + " " + serverName + " " + Engine(f)));
         }
         Refresh();
     }
     void Refresh()
     {
         stats[0].Text = prefs.Files.Count.ToString(); stats[1].Text = active.Count.ToString(); stats[2].Text = (prefs.Files.Count - active.Count).ToString();
-        summary.Text = prefs.Files.Count == 0 ? (locale == 2 ? "Create your first connection" : L("创建第一个连接")) : locale == 2 ? $"{active.Count} running   /   {prefs.Files.Count} instances" : L($"{active.Count} 个进程运行中    /    {prefs.Files.Count} 个实例");
+        summary.Text = prefs.Files.Count == 0 ? (locale == 2 ? "Create your first connection" : L("创建第一个连接")) : locale == 2 ? $"{active.Count} running   /   {prefs.Files.Count} tunnels" : L($"{active.Count} 个进程运行中    /    {prefs.Files.Count} 个隧道");
         foreach (var (id, button) in buttons) button.Content = L(active.ContainsKey(id) ? "停止" : "启动");
         foreach (var (key, view) in states) view.Text = L(active.ContainsKey(key) ? "运行中" : "已停止");
     }
@@ -185,16 +190,12 @@ public sealed partial class MainPage : Page
     {
         try
         {
+            if (Protected && master == null) { Warn("请先解锁配置"); return; }
             var pick = new FileOpenPicker();
             InitializeWithWindow.Initialize(pick, WindowNative.GetWindowHandle(MainWindow.Current));
             foreach (var ext in new[] { ".toml", ".yaml", ".yml", ".json" }) pick.FileTypeFilter.Add(ext);
             var file = await pick.PickSingleFileAsync(); if (file == null) return;
-            var dst = Path.Combine("data", "configs", Guid.NewGuid().ToString("N"), file.Name);
-            var path = Path.Combine(Root, dst);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            WriteProfile(dst, File.ReadAllText(file.Path));
-            prefs.Files.Add(dst); Save(); Render();
-            Warn("已导入主文件副本。若引用其他文件，请在启动前检查相对路径。");
+            Split(file.Name, File.ReadAllText(file.Path), false); Render(); Warn("已导入服务器和隧道，请检查外部文件引用。");
         }
         catch (Exception ex) { Warn(ex.Message); }
     }
@@ -232,7 +233,7 @@ public sealed partial class MainPage : Page
             if (Cloud(key))
             {
                 foreach (var a in new[] { "tunnel", "--no-autoupdate", "run" }) proc.StartInfo.ArgumentList.Add(a);
-                proc.StartInfo.Environment["TUNNEL_TOKEN"] = ReadProfile(key).Trim();
+                proc.StartInfo.Environment["TUNNEL_TOKEN"] = Compose(key).Trim();
             }
             else
             {

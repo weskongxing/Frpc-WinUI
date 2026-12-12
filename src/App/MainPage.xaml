@@ -3,9 +3,8 @@
 <NavigationView x:Name="Nav" IsBackButtonVisible="Visible" IsBackEnabled="False" OpenPaneLength="184" ExpandedModeThresholdWidth="850" IsPaneOpen="True">
 <NavigationView.MenuItems>
 <NavigationViewItem Content="首页" Icon="Home"/>
-<NavigationViewItem Content="实例" Icon="AllApps"/>
+<NavigationViewItem Content="隧道" Icon="AllApps"/>
 <NavigationViewItem Content="代理" Icon="Switch"/>
-<NavigationViewItem Content="发现" Icon="Find"/>
 <NavigationViewItem Content="内核" Icon="Download"/>
 <NavigationViewItem Content="日志" Icon="Document"/>
 </NavigationView.MenuItems>

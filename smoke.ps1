@@ -81,7 +81,7 @@ foreach($edition in 'Lite','Full'){
     Start-Sleep -Milliseconds 400
     Invoke-TestControl '展开'
     Start-Sleep -Milliseconds 400
-    foreach($page in '实例','代理','发现','内核','日志','设置','首页'){
+    foreach($page in '隧道','代理','内核','日志','设置','首页'){
         $control=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$page))
         "Navigate $page"
         $control.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()

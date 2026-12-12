@@ -13,7 +13,19 @@ public sealed partial class MainPage
         var app = win.AppWindow;
         try
         {
-            var context = new Forms.ContextMenuStrip();
+            var context = new Forms.ContextMenuStrip { ShowImageMargin = false, Padding = new(5), AutoSize = true };
+            context.Opening += (_, _) =>
+            {
+                var dark = ActualTheme == Microsoft.UI.Xaml.ElementTheme.Dark;
+                var background = dark ? System.Drawing.Color.FromArgb(39, 39, 39) : System.Drawing.Color.FromArgb(249, 249, 249);
+                context.BackColor = background;
+                context.Renderer = new TrayRenderer(dark);
+                foreach (Forms.ToolStripItem item in context.Items)
+                {
+                    item.ForeColor = dark ? System.Drawing.Color.WhiteSmoke : System.Drawing.Color.FromArgb(30, 30, 30);
+                    item.BackColor = background;
+                }
+            };
             void Item(string text, Action run) => context.Items.Add(text, null, (_, _) => DispatcherQueue.TryEnqueue(() => { if (locked && text != "显示主窗口") { app.Show(); win.Activate(); return; } run(); }));
             void Show()
             {
@@ -25,6 +37,13 @@ public sealed partial class MainPage
             Item("全部启动", () => { foreach (var f in prefs.Files) Start(f); });
             Item("全部停止", () => { foreach (var p in active.Values.ToArray()) Stop(p); });
             Item("退出", () => { exiting = true; win.Close(); });
+            string[] icons = ["\uE8A7", "\uE768", "\uE71A", "\uE8BB"];
+            for (int i = 0; i < 4; i++)
+            {
+                var entry = context.Items[i]; entry.Tag = entry.Text;
+                entry.AutoSize = false; entry.Size = new(188, 38); entry.Padding = new(36, 0, 8, 0);
+                entry.AccessibleDescription = icons[i];
+            }
             tray = new Forms.NotifyIcon
             {
                 Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
@@ -65,7 +84,7 @@ public sealed partial class MainPage
             else if (writer.GetValue(name) as string == command) writer.DeleteValue(name, false);
         });
         Switch("静默启动", "启动后隐藏到系统托盘", prefs.Silent, v => prefs.Silent = v);
-        Switch("自动连接", "启动已标记为自动启动的实例", prefs.AutoConnect, v => prefs.AutoConnect = v);
+        Switch("自动连接", "启动已标记为自动启动的隧道", prefs.AutoConnect, v => prefs.AutoConnect = v);
         Switch("最小化到系统托盘", "隐藏任务栏按钮并保留后台连接", prefs.MinTray, v => prefs.MinTray = v);
         Switch("关闭主窗口时最小化到托盘", "从托盘菜单选择退出以停止运行", prefs.CloseTray, v => prefs.CloseTray = v);
     }

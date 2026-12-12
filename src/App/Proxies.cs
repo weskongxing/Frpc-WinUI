@@ -9,7 +9,7 @@ namespace FrpcWinUI;
 
 public sealed partial class MainPage
 {
-    string? selectedProfile;
+
     async Task SaveModel(string key, JsonObject model, string before)
     {
         var value = model.ToJsonString(new() { WriteIndented = true });
@@ -17,72 +17,12 @@ public sealed partial class MainPage
         {
             value = key.EndsWith(".toml", StringComparison.OrdinalIgnoreCase) ? Toml.FromModel(ToToml(model)) :
                 new SerializerBuilder().WithQuotingNecessaryStrings().Build().Serialize(new DeserializerBuilder().WithAttemptingUnquotedStringTypeDeserialization().Build().Deserialize<object>(value));
-            if (!JsonNode.DeepEquals(model, Model(key, value))) throw new InvalidDataException("转换可能改变字段类型，已取消。请改用源码编辑。");
+            if (!JsonNode.DeepEquals(model, Model(key, value))) throw new InvalidDataException("转换可能改变字段类型，已取消。");
             if (await Dialog("确认重排配置", new TextBox { Header = "表单保存会重排格式并移除注释，请核对内容。", IsReadOnly = true, AcceptsReturn = true, Height = 300, Text = value }).ShowAsync() != ContentDialogResult.Primary) return;
         }
         if (before != ReadProfile(key)) throw new IOException("配置已被其他程序修改，请重新打开。");
         WriteProfile(key, value); Render();
-        if (active.ContainsKey(key)) Warn("重启实例后生效。");
-    }
-    void Proxies()
-    {
-        var keys = prefs.Files.Where(k => !Cloud(k)).ToList();
-        if (keys.Count == 0) { Body.Children.Add(Btn("新建 frpc", () => Form(null), true)); return; }
-        var k = selectedProfile != null && keys.Contains(selectedProfile) ? selectedProfile : keys[0];
-        var choose = new ComboBox { ItemsSource = keys.Select(NameOf).ToArray(), SelectedIndex = keys.IndexOf(k), MinWidth = 150 };
-        choose.SelectionChanged += (_, _) => { if (choose.SelectedIndex >= 0) { selectedProfile = keys[choose.SelectedIndex]; DispatcherQueue.TryEnqueue(Render); } };
-        Tools.Children.Add(choose);
-        Tools.Children.Add(Btn("表单编辑", () => Form(k), true));
-        Tools.Children.Add(Btn("源码编辑", () => Edit(k)));
-        var original = ReadProfile(k); var model = Model(k, original);
-        var filter = new TextBox { PlaceholderText = L("搜索代理") };
-        Body.Children.Add(filter);
-        var commands = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        commands.Children.Add(Btn("批量端口", () => Append(k, false)));
-        commands.Children.Add(Btn("新建 Visitor", () => Append(k, true)));
-        Body.Children.Add(commands);
-        int page = 0;
-        void List()
-        {
-            while (Body.Children.Count > 2) Body.Children.RemoveAt(2);
-            var rows = new List<(JsonArray group, JsonNode entry, string name, string address, string description)>();
-            foreach (var kind in new[] { "proxies", "visitors" })
-            {
-                if (model[kind] is not JsonArray group) continue;
-                foreach (var entry in group)
-                {
-                    if (entry is not JsonObject item) continue;
-                    string local = (item["localIP"] ?? item["bindAddr"])?.ToString() ?? "127.0.0.1";
-                    string destination = item["customDomains"] is JsonArray domains ? string.Join(", ", domains.Select(x => x?.ToString())) :
-                        kind == "visitors" ? local + ":" + item["bindPort"] : item["remotePort"] != null ? (model["serverAddr"]?.ToString() ?? "127.0.0.1") + ":" + item["remotePort"] : item["subdomain"]?.ToString() ?? "";
-                    string name = item["name"]?.ToString() ?? "—";
-                    string description = kind == "visitors" ? $"Visitor   ·   {item["type"]}   ·   {destination}  →  {item["serverName"]}" : $"{item["type"]}   ·   {local}:{item["localPort"]}  →  {destination}";
-                    if ((name + " " + description).Contains(filter.Text, StringComparison.OrdinalIgnoreCase)) rows.Add((group, item, name, destination, description));
-                }
-            }
-            if (rows.Count == 0) Body.Children.Add(Label("没有匹配的代理"));
-            foreach (var row in rows.Skip(page * 12).Take(12))
-            {
-                var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-                if (row.address != "") actions.Children.Add(Btn("复制", () => { try { var data = new DataPackage(); data.SetText(row.address); Clipboard.SetContent(data); } catch (Exception ex) { Warn(ex.Message); } }));
-                actions.Children.Add(Btn("移除", async () =>
-                {
-                    try
-                    {
-                        if (await Dialog("移除", Label(row.name), "移除").ShowAsync() != ContentDialogResult.Primary) return;
-                        var copy = model.DeepClone().AsObject();
-                        var group = ReferenceEquals(row.group, model["proxies"]) ? "proxies" : "visitors";
-                        copy[group]!.AsArray().RemoveAt(row.group.IndexOf(row.entry));
-                        await SaveModel(k, copy, original);
-                    }
-                    catch (Exception ex) { Warn(ex.Message); }
-                }));
-                Row(row.name, row.description, actions);
-            }
-            if (page > 0) Body.Children.Add(Btn("上一页", () => { page--; List(); }));
-            if ((page + 1) * 12 < rows.Count) Body.Children.Add(Btn("下一页", () => { page++; List(); }));
-        }
-        filter.TextChanged += (_, _) => { if (tab == "代理") { page = 0; List(); } }; List();
+        if (active.ContainsKey(key)) Warn("重启隧道后生效。");
     }
     async void Append(string k, bool visitor)
     {

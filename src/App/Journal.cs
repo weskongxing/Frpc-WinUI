@@ -26,7 +26,7 @@ public sealed partial class MainPage
             c.SelectionChanged += (_, _) => { set(c.SelectedIndex <= 0 ? "" : (string)c.SelectedItem); Filter(); };
             bar.Children.Add(c);
         }
-        Combo("全部实例", prefs.Files.Select(NameOf).Distinct().ToArray(), instance, s => instance = s);
+        Combo("全部隧道", prefs.Files.Select(NameOf).Distinct().ToArray(), instance, s => instance = s);
         Combo("全部级别", ["DEBUG", "INFO", "WARN", "ERROR"], level, s => level = s);
         var toggle = new ToggleSwitch { IsOn = live, OnContent = L("实时"), OffContent = L("暂停") };
         toggle.Toggled += (_, _) => { live = toggle.IsOn; if (live) Filter(); }; bar.Children.Add(toggle);

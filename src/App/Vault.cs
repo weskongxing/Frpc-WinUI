@@ -81,7 +81,7 @@ public sealed partial class MainPage
             }
             if (await Dialog(existing ? "解锁配置" : "启用主密码", stack, existing ? "解锁" : "加密").ShowAsync() != ContentDialogResult.Primary) return;
             if (!existing && (password.Password.Length < 8 || password.Password != confirm.Password)) throw new Exception("请确保密码一致且至少 8 位");
-            if (active.Count != 0) throw new Exception("请先停止全部实例");
+            if (active.Count != 0) throw new Exception("请先停止全部隧道");
             var header = existing ? File.ReadAllBytes(Marker) : RandomNumberGenerator.GetBytes(16);
             var candidate = await Vault.Derive(password.Password, header[..16]);
             if (existing)
@@ -101,12 +101,12 @@ public sealed partial class MainPage
                 File.Move(Marker + ".tmp", Marker);
             }
             master = candidate;
-            foreach (var k in prefs.Files)
+            foreach (var k in Records)
             {
                 var path = ConfigPath(k);
                 if (File.Exists(path)) WriteProfile(k, ReadProfile(k));
             }
-            Render(); AutoStart();
+            Migrate(); Render(); AutoStart();
         }
         catch (CryptographicException) { Warn("主密码不正确或密文已损坏"); }
         catch (Exception ex) { Warn("操作未完成，请检查配置并重试。" + ex.Message); }
@@ -115,7 +115,7 @@ public sealed partial class MainPage
     {
         try
         {
-            if (active.Count > 0) throw new Exception("请先停止全部实例");
+            if (active.Count > 0) throw new Exception("请先停止全部隧道");
             var p = new StackPanel { Spacing = 10 };
             var old = new PasswordBox { Header = "当前主密码" };
             var next = new PasswordBox { Header = "新主密码（至少 8 位）" };
@@ -143,7 +143,7 @@ public sealed partial class MainPage
             else
             {
                 if (await Dialog("关闭加密", Label("本目录中的受管配置将恢复为明文，包括已移出列表的配置。请确保目录安全。"), "解密").ShowAsync() != ContentDialogResult.Primary) return;
-                if (active.Count > 0) throw new Exception("请先停止全部实例");
+                if (active.Count > 0) throw new Exception("请先停止全部隧道");
                 var paths = Directory.GetFiles(Data, "*.vault", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint });
                 var staged = new List<(string temp, string path)>();
                 try
@@ -151,7 +151,7 @@ public sealed partial class MainPage
                     foreach (var path in paths)
                     {
                         var name = path[..^6];
-                        var id = prefs.Files.FirstOrDefault(f => ConfigPath(f).Equals(name, StringComparison.OrdinalIgnoreCase)) ?? Path.GetRelativePath(Root, name);
+                        var id = Records.FirstOrDefault(f => ConfigPath(f).Equals(name, StringComparison.OrdinalIgnoreCase)) ?? Path.GetRelativePath(Root, name);
                         var raw = Vault.Open(Key, File.ReadAllBytes(path), id);
                         if (File.Exists(name) && File.ReadAllText(name) != raw) throw new IOException("发现同名明文文件，已取消。");
                         var tmp = name + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -169,7 +169,7 @@ public sealed partial class MainPage
     }
     void Lock()
     {
-        if (active.Count > 0) { Warn("请先停止全部实例"); return; }
+        if (active.Count > 0) { Warn("请先停止全部隧道"); return; }
         if (master != null) CryptographicOperations.ZeroMemory(master);
         master = null;
         Render();
@@ -185,8 +185,7 @@ public sealed partial class MainPage
     RuntimeFile Materialize(string k)
     {
         var path = ConfigPath(k);
-        if (!File.Exists(path + ".vault")) return new(path);
-        var text = ReadProfile(k);
+        var text = Compose(k);
         var tmp = Path.Combine(Path.GetDirectoryName(path)!, ".runtime-" + Environment.ProcessId + "-" + Guid.NewGuid().ToString("N") + Path.GetExtension(path));
         var file = new RuntimeFile(tmp, true);
         try
@@ -198,7 +197,7 @@ public sealed partial class MainPage
     }
     void Cleanup()
     {
-        foreach (var k in prefs.Files)
+        foreach (var k in Records)
         {
             try
             {

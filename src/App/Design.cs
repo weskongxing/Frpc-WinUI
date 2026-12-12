@@ -41,11 +41,15 @@ public sealed partial class MainPage
     async void Customize()
     {
         var picker = new ColorPicker { Color = accent.Color, IsAlphaEnabled = false, IsHexInputVisible = true };
-        var d = Dialog("强调色", picker, "应用"); d.SecondaryButtonText = "跟随系统";
+        var follow = new ToggleSwitch { Header = L("跟随系统"), IsOn = prefs.Accent == null };
+        picker.IsEnabled = !follow.IsOn;
+        follow.Toggled += (_, _) => picker.IsEnabled = !follow.IsOn;
+        var panel = new StackPanel { Spacing = 8 }; panel.Children.Add(picker); panel.Children.Add(follow);
+        var d = Dialog("强调色", new ScrollViewer { Content = panel, MaxHeight = 490 }, "应用");
         var result = await d.ShowAsync();
         if (result == ContentDialogResult.None) return;
         var c = picker.Color;
-        prefs.Accent = result == ContentDialogResult.Primary ? (c.R << 16) | (c.G << 8) | c.B : null;
+        prefs.Accent = !follow.IsOn ? (c.R << 16) | (c.G << 8) | c.B : null;
         Save(); ApplyAccent(); Render();
     }
     void Icon(Grid grid, string title, string detail)
@@ -73,14 +77,14 @@ public sealed partial class MainPage
         var icon = new FontIcon { Glyph = glyph, FontSize = 20, Foreground = accent, Width = 28 };
         grid.Children.Add(icon);
     }
-    void GettingStarted()
+    void GettingStarted(bool servers = false)
     {
         var grid = new Grid { ColumnSpacing = 10, RowSpacing = 10 };
-        var titles = new[] { "新建 frpc", "Cloudflare Tunnel", "导入配置" };
-        var hints = locale == 2 ? new[] { "Connect to an FRP server", "Use a managed tunnel token", "TOML, YAML or JSON" } : new[] { "填写服务器地址和端口", "使用托管隧道 Token", "打开 TOML、YAML 或 JSON 文件" };
-        string[] glyphs = ["\uE968", "\uE753", "\uE8B7"];
-        Action[] run = [() => Form(null), () => Form(null, true), Import];
-        for (int i = 0; i < 3; i++)
+        string[] titles = [servers ? "新建 frp 服务器" : "新建 frp 隧道", "Cloudflare Tunnel"];
+        string[] hints = servers ? ["填写服务器地址和端口", "添加服务器 Token"] : ["选择服务器与代理协议", "选择已保存的服务器"];
+        string[] glyphs = ["\uE968", "\uE753"];
+        Action[] run = [() => { if (servers) ServerForm(false); else Form(null); }, () => { if (servers) ServerForm(true); else Form(null, true); }];
+        for (int i = 0; i < 2; i++)
         {
             grid.ColumnDefinitions.Add(new());
             grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -93,9 +97,9 @@ public sealed partial class MainPage
         grid.SizeChanged += (_, args) =>
         {
             var small = args.NewSize.Width < 640;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 2; i++)
             {
-                Grid.SetColumn((FrameworkElement)grid.Children[i], small ? 0 : i); Grid.SetColumnSpan((FrameworkElement)grid.Children[i], small ? 3 : 1);
+                Grid.SetColumn((FrameworkElement)grid.Children[i], small ? 0 : i); Grid.SetColumnSpan((FrameworkElement)grid.Children[i], small ? 2 : 1);
                 Grid.SetRow((FrameworkElement)grid.Children[i], small ? i : 0);
             }
         };
@@ -146,7 +150,7 @@ public sealed partial class MainPage
     void Cards()
     {
         var grid = new Grid { ColumnSpacing = 10 };
-        var names = new[] { "全部实例", "运行中", "已停止" };
+        var names = new[] { "全部隧道", "运行中", "已停止" };
         for (int i = 0; i < 3; i++)
         {
             grid.ColumnDefinitions.Add(new());
@@ -155,6 +159,6 @@ public sealed partial class MainPage
             card.Children.Add(Label(names[i])); card.Children.Add(number); Grid.SetColumn(card, i); grid.Children.Add(card);
         }
         Body.Children.Add(grid);
-        Body.Children.Add(Label("连接实例", 20));
+        Body.Children.Add(Label("连接隧道", 20));
     }
 }

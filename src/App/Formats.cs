@@ -56,7 +56,7 @@ public sealed partial class MainPage
         try
         {
             if (await Dialog("明文导出", Label("导出的 TOML 可能包含密码、Token 和私有地址。请妥善保管。"), "继续").ShowAsync() != ContentDialogResult.Primary) return;
-            var raw = ReadProfile(k);
+            var raw = Compose(k);
             if (!k.EndsWith(".toml", StringComparison.OrdinalIgnoreCase))
             {
                 var model = Model(k, raw);
