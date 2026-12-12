@@ -22,15 +22,24 @@ public sealed partial class MainPage
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         void Combo(string title, string[] list, string value, Action<string> set)
         {
-            var c = new ComboBox { ItemsSource = new[] { L(title) }.Concat(list).ToArray(), SelectedIndex = Array.IndexOf(list, value) + 1, MaxWidth = 175 };
+            var c = new ComboBox { ItemsSource = new[] { L(title) }.Concat(list).ToArray(), SelectedIndex = Array.IndexOf(list, value) + 1, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 175 };
             c.SelectionChanged += (_, _) => { set(c.SelectedIndex <= 0 ? "" : (string)c.SelectedItem); Filter(); };
             bar.Children.Add(c);
         }
         Combo("全部隧道", prefs.Files.Select(NameOf).Distinct().ToArray(), instance, s => instance = s);
         Combo("全部级别", ["DEBUG", "INFO", "WARN", "ERROR"], level, s => level = s);
-        var toggle = new ToggleSwitch { IsOn = live, OnContent = L("实时"), OffContent = L("暂停") };
-        toggle.Toggled += (_, _) => { live = toggle.IsOn; if (live) Filter(); }; bar.Children.Add(toggle);
-        bar.Children.Add(Btn("刷新", Filter));
+        var toggle = CompactSwitch(live);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, L("实时"));
+        var caption = Label(live ? "实时" : "暂停");
+        toggle.Toggled += (_, _) =>
+        {
+            live = toggle.IsOn;
+            caption.Text = L(live ? "实时" : "暂停");
+            if (live) Filter();
+        };
+        bar.Children.Add(caption);
+        bar.Children.Add(toggle);
+        Tools.Children.Add(Btn("刷新", Filter));
         Tools.Children.Add(Btn("复制", () =>
         {
             try { var data = new DataPackage(); data.SetText(console.Text); Clipboard.SetContent(data); } catch (Exception e) { Warn(e.Message); }

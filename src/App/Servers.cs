@@ -129,7 +129,7 @@ public sealed partial class MainPage
             var info = Cloud(id) ? null : Model(id, ReadProfile(id));
             string address = info == null ? "Cloudflare Tunnel" : (info["serverAddr"]?.ToString() ?? "127.0.0.1") + ":" + (info["serverPort"]?.ToString() ?? "7000");
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            actions.Children.Add(Btn("表单编辑", () => ServerForm(Cloud(id), id)));
+            actions.Children.Add(Btn("编辑", () => ServerForm(Cloud(id), id)));
             actions.Children.Add(Btn("复制", () =>
             {
                 try { var data = new Windows.ApplicationModel.DataTransfer.DataPackage(); data.SetText(Cloud(id) ? NameOf(id) : address); Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data); } catch (Exception ex) { Warn(ex.Message); }

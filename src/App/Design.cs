@@ -38,13 +38,23 @@ public sealed partial class MainPage
         if (res.TryGetValue("TextOnAccentFillColorPrimaryBrush", out var text) && text is SolidColorBrush fg)
             fg.Color = c.R * 299 + c.G * 587 + c.B * 114 > 150000 ? Microsoft.UI.Colors.Black : Microsoft.UI.Colors.White;
     }
+    static ToggleSwitch CompactSwitch(bool value) => new()
+    {
+        IsOn = value,
+        OnContent = null,
+        OffContent = null,
+        MinWidth = 0,
+        Width = 44,
+        VerticalAlignment = VerticalAlignment.Center,
+        HorizontalAlignment = HorizontalAlignment.Right
+    };
     async void Customize()
     {
         var picker = new ColorPicker { Color = accent.Color, IsAlphaEnabled = false, IsHexInputVisible = true };
-        var follow = new ToggleSwitch { Header = L("跟随系统"), IsOn = prefs.Accent == null };
+        var follow = CompactSwitch(prefs.Accent == null);
         picker.IsEnabled = !follow.IsOn;
         follow.Toggled += (_, _) => picker.IsEnabled = !follow.IsOn;
-        var panel = new StackPanel { Spacing = 8 }; panel.Children.Add(picker); panel.Children.Add(follow);
+        var panel = new StackPanel { Spacing = 8 }; panel.Children.Add(picker); var row = new Grid(); row.Children.Add(Label("跟随系统")); row.Children.Add(follow); panel.Children.Add(row);
         var d = Dialog("强调色", new ScrollViewer { Content = panel, MaxHeight = 490 }, "应用");
         var result = await d.ShowAsync();
         if (result == ContentDialogResult.None) return;

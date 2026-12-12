@@ -71,11 +71,4 @@ public sealed partial class MainPage
         }
         catch (Exception ex) { Warn(ex.Message); }
     }
-    async Task<int?> SelectProxy(JsonArray? proxies)
-    {
-        if (proxies == null || proxies.Count == 0) return 0;
-        var choices = proxies.Select((x, i) => $"{i + 1}   {x?["name"]}  ·  {x?["type"]}").Append("＋ 添加代理").ToArray();
-        var box = new ComboBox { ItemsSource = choices, SelectedIndex = 0, MinWidth = 250 };
-        return await Dialog("选择代理", box, "下一步").ShowAsync() == ContentDialogResult.Primary ? box.SelectedIndex : null;
-    }
 }

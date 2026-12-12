@@ -129,7 +129,8 @@ public sealed partial class MainPage : Page
             Pick("主题", "应用的显示模式", ["跟随系统", "浅色", "深色"], prefs.Theme, v => prefs.Theme = v);
             Pick("窗口材质", "系统不支持时使用纯色", ["Mica", "Mica Alt", "亚克力", "细亚克力", "纯色"], prefs.Material, v => prefs.Material = v);
             Row("强调色", prefs.Accent == null ? "跟随系统" : "#" + prefs.Accent.Value.ToString("X6"), Btn("选择颜色", Customize, true));
-            var sw = new ToggleSwitch { IsOn = prefs.Banner };
+            var sw = CompactSwitch(prefs.Banner);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sw,L("首页横幅"));
             sw.Toggled += (_, _) => { prefs.Banner = sw.IsOn; Save(); };
             Row("首页横幅", "显示运行概况", sw); Categories(); return;
         }
@@ -248,7 +249,7 @@ public sealed partial class MainPage : Page
             proc.Exited += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
                 if (active.GetValueOrDefault(key) != proc) return;
-                runtime?.Dispose(); pendingFiles.Remove(key); active.Remove(key); Log(name + "   已退出 " + proc.ExitCode); proc.Dispose(); Refresh(); if (restart.Remove(key) && !exiting && prefs.Files.Contains(key)) Start(key);
+                runtime?.Dispose(); pendingFiles.Remove(key); active.Remove(key); Log(name + "   已退出 " + proc.ExitCode); proc.Dispose(); Refresh();
             });
             try
             {

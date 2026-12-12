@@ -39,12 +39,12 @@ public sealed partial class MainPage
     {
         var t = new TextBox { Header = L(header), Text = value }; p.Children.Add(t); return t;
     }
-    async void Form(string? k, bool cloud = false, string draftHost = "127.0.0.1", string draftPort = "")
+    async void Form(string? k, bool cloud = false, bool duplicate = false)
     {
         try
         {
             var p = new StackPanel { Spacing = 9, MinWidth = 340 };
-            var name = Field(p, "隧道名称", k == null ? "" : NameOf(k));
+            var name = Field(p, "隧道名称", k == null ? "" : NameOf(k) + (duplicate ? " (2)" : ""));
 
             var servers = prefs.Servers.Where(x => Cloud(x) == cloud).ToList();
             if (servers.Count == 0) { Warn("请先在代理页新建对应的服务器"); return; }
@@ -52,69 +52,70 @@ public sealed partial class MainPage
             Selector(p, "服务器选择", choice);
             var original = k == null ? "" : ReadProfile(k);
             var model = k == null || cloud ? new JsonObject() : Model(k, original);
-            var proxies = model["proxies"]?.AsArray();
-            var index = await SelectProxy(proxies);
-            if (index == null) return;
-            var proxy = proxies != null && index < proxies.Count ? proxies[index.Value] : null;
-            string[] protocols = ["tcp", "udp", "http", "https", "stcp", "sudp", "xtcp", "tcpmux"];
-            var current = proxy?["type"]?.ToString() ?? "tcp";
-            var type = new ComboBox { ItemsSource = protocols, SelectedIndex = Array.IndexOf(protocols, current), IsEnabled = proxy == null };
-            Selector(p, "代理协议", type);
-            var alias = Field(p, "代理名称", proxy?["name"]?.ToString() ?? "");
-            if (proxy == null) alias.PlaceholderText = "默认使用隧道名称";
-            var host = Field(p, "本地地址", proxy?["localIP"]?.ToString() ?? draftHost);
-            var local = Field(p, "本地端口", proxy?["localPort"]?.ToString() ?? draftPort);
-            var remote = Field(p, "远程端口", proxy?["remotePort"]?.ToString() ?? "");
-            var domains = Field(p, "自定义域名（逗号分隔）", string.Join(",", proxy?["customDomains"]?.AsArray().Select(x => x!.ToString()) ?? []));
-            var secret = new PasswordBox { Header = L("访问密钥"), Password = proxy?["secretKey"]?.ToString() ?? "" }; p.Children.Add(secret);
-            void Fields()
+            var editors = new List<Func<string, JsonObject>>();
+            if (!cloud)
             {
-                var protocol = type.SelectedItem as string;
-                remote.Visibility = protocol is "tcp" or "udp" ? Visibility.Visible : Visibility.Collapsed;
-                domains.Visibility = protocol is "http" or "https" or "tcpmux" ? Visibility.Visible : Visibility.Collapsed;
-                secret.Visibility = protocol is "stcp" or "sudp" or "xtcp" ? Visibility.Visible : Visibility.Collapsed;
+                var list = model["proxies"]?.AsArray();
+                if (list == null && k == null) editors.Add(ProxyFields(p, new JsonObject()));
+                if (list != null)
+                {
+                    foreach (var node in list)
+                    {
+                        var proxy = node!.AsObject();
+                        if (list.Count > 1) p.Children.Add(Label(proxy["name"]?.ToString() ?? "FRP", 18));
+                        editors.Add(ProxyFields(p, proxy));
+                    }
+                }
             }
-            Fields(); type.SelectionChanged += (_, _) => Fields();
-            if (cloud) { while (p.Children.Count > 2) p.Children.RemoveAt(2); }
-            if (!protocols.Contains(current) || proxy?["plugin"] != null) throw new Exception("该协议或插件暂不支持表单编辑。");
-            var err = Label(""); p.Children.Add(err);
-            var d = Dialog(cloud ? "Cloudflare Tunnel" : "frpc 连接", new ScrollViewer { Content = p, MaxHeight = 475 });
-            string value = "";
-            d.PrimaryButtonClick += (_, e) =>
+            var error = Label("");
+            p.Children.Add(error);
+            var scroll = new ScrollViewer { Content = p, MaxHeight = 480 };
+            var dialog = Dialog(duplicate ? "复制隧道" : k == null ? (cloud ? "Cloudflare Tunnel" : "新建 frp 隧道") : "编辑", scroll);
+            var value = "{}";
+            dialog.PrimaryButtonClick += (_, e) =>
             {
                 try
                 {
-                    if (string.IsNullOrWhiteSpace(name.Text) || name.Text.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new Exception("请填写有效名称");
-                    if (cloud) { value = "{}"; return; }
-                    static int Port(TextBox t) => int.TryParse(t.Text, out var n) && n is > 0 and <= 65535 ? n : throw new Exception(t.Header + " 应为 1–65535");
-                    if (string.IsNullOrWhiteSpace(alias.Text)) alias.Text = name.Text.Trim();
-                    if (new[] { alias, host }.Any(x => string.IsNullOrWhiteSpace(x.Text))) throw new Exception("请填写地址和代理名称");
-                    model["proxies"] ??= new JsonArray();
-                    if (proxy == null) { proxy = new JsonObject(); model["proxies"]!.AsArray().Add(proxy); }
-                    proxy["type"] = type.SelectedItem.ToString(); proxy["name"] = alias.Text;
-                    proxy["localIP"] = host.Text; proxy["localPort"] = Port(local); if (remote.Visibility == Visibility.Visible) proxy["remotePort"] = Port(remote);
-                    if (domains.Visibility == Visibility.Visible)
+                    var title = name.Text.Trim();
+                    if (title.Length == 0 || choice.SelectedIndex < 0) throw new Exception("请填写隧道名称并选择服务器");
+                    if (editors.Count > 0)
                     {
-                        if (domains.Text.Length == 0 && proxy["subdomain"] == null) throw new Exception("请输入域名");
-                        if (domains.Text.Length > 0) proxy["customDomains"] = JsonSerializer.SerializeToNode(domains.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
-                        if (type.SelectedItem as string == "tcpmux") proxy["multiplexer"] = "httpconnect";
+                        var result = new JsonArray();
+                        for (int i = 0; i < editors.Count; i++)
+                        {
+                            var ruleName = editors.Count == 1 ? title : duplicate ? $"{title}-{i + 1}" : model["proxies"]![i]!["name"]!.ToString();
+                            result.Add(editors[i](ruleName));
+                        }
+                        model["proxies"] = result;
                     }
-                    if (secret.Visibility == Visibility.Visible) proxy["secretKey"] = secret.Password;
                     value = model.ToJsonString(new() { WriteIndented = true });
                 }
-                catch (Exception ex) { e.Cancel = true; err.Text = ex.Message; }
+                catch (Exception ex) { e.Cancel = true; error.Text = ex.Message; error.StartBringIntoView(); }
             };
-            if (await d.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
             var selected = servers[choice.SelectedIndex];
-            if (k == null) CreateRecord(false, cloud, name.Text.Trim(), value, selected);
+            if (k == null || duplicate)
+            {
+                var created = CreateRecord(false, cloud, name.Text.Trim(), value, selected);
+                if (k != null) prefs.Versions[created] = prefs.Versions.GetValueOrDefault(k, "默认");
+                try { Persist(); } catch { Forget(created); Erase(created); throw; }
+                Render(); Start(created);
+            }
             else
             {
                 if (ReadProfile(k) != original) throw new IOException("配置已变更");
-                WriteProfile(k, value); prefs.Names[k] = name.Text.Trim(); prefs.Links[k] = selected;
+                var previousName = NameOf(k);
+                var previousServer = ServerFor(k);
+                WriteProfile(k, value);
+                prefs.Names[k] = name.Text.Trim(); prefs.Links[k] = selected;
+                try { Persist(); }
+                catch
+                {
+                    prefs.Names[k] = previousName; prefs.Links[k] = previousServer; WriteProfile(k, original); throw;
+                }
+                Render();
                 if (active.ContainsKey(k)) Warn("重启隧道后生效。");
             }
-            Persist();
-            Render();
         }
         catch (Exception ex) { Warn(ex.Message); }
     }
@@ -151,8 +152,8 @@ public sealed partial class MainPage
         {
             var item = new MenuFlyoutItem { Text = L(label) }; item.Click += (_, _) => { try { run(); } catch (Exception ex) { Warn(ex.Message); } }; menu.Items.Add(item);
         }
-        Add("表单编辑", () => Form(k, Cloud(k)));
-        if (!Cloud(k)) { Add("批量端口", () => Append(k, false)); Add("新建 Visitor", () => Append(k, true)); Add("校验配置", () => Verify(k)); Add("导出 TOML", () => Export(k)); }
+        Add("编辑", () => Form(k, Cloud(k)));
+        if (!Cloud(k)) { Add("校验配置", () => Verify(k)); Add("导出 TOML", () => Export(k)); }
         More(k, Add);
         Add("选择内核版本", () => Choose(k));
         Add(prefs.Auto.Contains(k) ? "取消自动启动" : "随客户端启动", () => { if (!prefs.Auto.Remove(k)) prefs.Auto.Add(k); Save(); Render(); });
