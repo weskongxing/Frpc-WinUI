@@ -12,14 +12,14 @@ namespace FrpcWinUI;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    public new static MainWindow Current {get;private set;} = null!; public MainWindow()
+    public new static MainWindow Current { get; private set; } = null!; public MainWindow()
     {
-        InitializeComponent(); Current=this; Title="Frpc WinUI"; SystemBackdrop=new Microsoft.UI.Xaml.Media.MicaBackdrop();
+        InitializeComponent(); Current = this; Title = "Frpc WinUI"; SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
 
-        AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory,"Assets/AppIcon.ico"));
+        AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets/AppIcon.ico"));
 
         // Navigate the root frame to the main page on startup.
         RootFrame.Navigate(typeof(MainPage));

@@ -1,4 +1,4 @@
-﻿using Windows.ApplicationModel;
+using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
@@ -22,7 +22,9 @@ namespace FrpcWinUI;
 public partial class App : Application
 {
     private Window? _window;
-    
+    EventWaitHandle? wake;
+    RegisteredWaitHandle? listener;
+
     /// <summary>
     /// Initializes the singleton application object.  This is the first line of authored code
     /// executed, and as such is the logical equivalent of main() or WinMain().
@@ -38,7 +40,18 @@ public partial class App : Application
     /// <param name="args">Details about the launch request and process.</param>
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
+        var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(AppContext.BaseDirectory.ToUpperInvariant())));
+        wake = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\FrpcWinUI-" + id, out bool first);
+        if (!first) { wake.Set(); wake.Dispose(); Exit(); return; }
         _window = new MainWindow();
+        var queue = _window.DispatcherQueue;
+        listener = ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => queue.TryEnqueue(() =>
+        {
+            _window.AppWindow.Show();
+            if (_window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter p) p.Restore();
+            _window.Activate();
+        }), null, Timeout.Infinite, false);
+        _window.Closed += (_, _) => { listener.Unregister(null); wake.Dispose(); };
         _window.Activate();
     }
 }
