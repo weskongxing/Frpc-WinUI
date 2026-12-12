@@ -56,11 +56,12 @@ public sealed partial class MainPage : Page
         system.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyAccent);
         MainWindow.Current.Closed += (_, _) => thin?.Dispose();
         var back = new Stack<object>(); object? last = null; bool returning = false;
-        Nav.BackRequested += (_, _) => { if (back.Count > 0) { returning = true; Nav.SelectedItem = back.Pop(); } };
+        MainWindow.Current.Caption.PaneToggleRequested += (_, _) => { if (!locked) Nav.IsPaneOpen = !Nav.IsPaneOpen; };
+        MainWindow.Current.History.Click += (_, _) => { if (!locked && back.Count > 0) { returning = true; Nav.SelectedItem = back.Pop(); } };
         SetupTray(); Localize(); Nav.SelectionChanged += (_, e) =>
         {
             if (!returning && last != null && last != e.SelectedItem) back.Push(last);
-            returning = false; last = e.SelectedItem; Nav.IsBackEnabled = back.Count > 0;
+            returning = false; last = e.SelectedItem; MainWindow.Current.History.IsEnabled = back.Count > 0;
             tab = e.IsSettingsSelected ? "设置" : (e.SelectedItem as NavigationViewItem)?.Tag?.ToString() ?? "首页";
             DispatcherQueue.TryEnqueue(Render);
         };
@@ -121,7 +122,7 @@ public sealed partial class MainPage : Page
         Heading.Text = L(tab); Tools.Children.Clear(); Body.Children.Clear(); states.Clear(); buttons.Clear(); Scroller.ChangeView(null, 0, null);
         if (tab == "设置")
         {
-            Body.Children.Add(Label("版本和更新", 19)); Row("Frpc WinUI  ·  0.0.1", "GitHub Releases   /   Windows x64", Btn("检查更新", CheckUpdate)); Row("导入配置", "TOML、YAML、JSON", Btn("导入配置", Import)); Behavior(); Security();
+            Body.Children.Add(Label("版本和更新", 19)); Row("Frpc WinUI  ·  0.9.0", "GitHub Releases   /   Windows x64", Btn("检查更新", CheckUpdate)); Row("导入配置", "TOML、YAML、JSON", Btn("导入配置", Import)); Behavior(); Security();
             Row("主密码", Protected ? (master == null ? "已加密 · 等待解锁" : "已解锁 · 停止全部隧道后可锁定") : "便携明文存储，启用后加密配置文件", master == null ? Btn(Protected ? "解锁" : "启用", Unlock) : Btn("锁定", Lock));
             if (master != null) Row("管理主密码", "更改密码或恢复为便携明文存储", Btn("管理", ChangeMaster));
             Body.Children.Add(Label("外观和布局", 19));
@@ -129,13 +130,11 @@ public sealed partial class MainPage : Page
             Pick("主题", "应用的显示模式", ["跟随系统", "浅色", "深色"], prefs.Theme, v => prefs.Theme = v);
             Pick("窗口材质", "系统不支持时使用纯色", ["Mica", "Mica Alt", "亚克力", "细亚克力", "纯色"], prefs.Material, v => prefs.Material = v);
             Row("强调色", prefs.Accent == null ? "跟随系统" : "#" + prefs.Accent.Value.ToString("X6"), Btn("选择颜色", Customize, true));
-            var sw = CompactSwitch(prefs.Banner);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sw,L("首页横幅"));
-            sw.Toggled += (_, _) => { prefs.Banner = sw.IsOn; Save(); };
-            Row("首页横幅", "显示运行概况", sw); Categories(); return;
+            Switch("首页横幅", "显示运行概况", prefs.Banner, v => prefs.Banner = v);
+            Categories(); return;
         }
         if (tab == "内核") { try { Engines(); } catch (Exception ex) { Warn(ex.Message); } return; }
-        if (tab == "关于") { Body.Children.Add(Label("Frpc WinUI   0.0.1", 22)); Body.Children.Add(Label("Windows x64   ·   开发预览")); return; }
+        if (tab == "关于") { Body.Children.Add(Label("Frpc WinUI   0.9.0", 22)); Body.Children.Add(Label("Windows x64   ·   开发预览")); return; }
         if (tab == "日志")
         {
             Journal(); return;
@@ -205,8 +204,17 @@ public sealed partial class MainPage : Page
         if (logs.Count >= 500) logs.Dequeue();
         logs.Enqueue(DateTime.Now.ToString("HH:mm:ss") + "   " + line); if (tab == "日志" && live) Filter();
     }
+    readonly HashSet<Process> restarting = new();
+    void RestartIfRunning(string key)
+    {
+        if (!active.TryGetValue(key, out var process) || process.HasExited) return;
+        restarting.Add(process);
+        try { process.Kill(true); }
+        catch (Exception ex) { restarting.Remove(process); Warn(ex.Message); }
+    }
     void Stop(Process proc)
     {
+        restarting.Remove(proc);
         try { if (!proc.HasExited) proc.Kill(true); } catch (Exception ex) { Warn(ex.Message); }
     }
     void Start(string key)
@@ -250,6 +258,7 @@ public sealed partial class MainPage : Page
             {
                 if (active.GetValueOrDefault(key) != proc) return;
                 runtime?.Dispose(); pendingFiles.Remove(key); active.Remove(key); Log(name + "   已退出 " + proc.ExitCode); proc.Dispose(); Refresh();
+                if (restarting.Remove(proc) && !exiting && prefs.Files.Contains(key)) Start(key);
             });
             try
             {

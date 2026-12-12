@@ -4,7 +4,7 @@ Set-Location $PSScriptRoot
 Add-Type -AssemblyName UIAutomationClient
 foreach($edition in 'Lite','Full'){
  $temp=Join-Path $PWD ("artifacts/测试 "+[guid]::NewGuid())
- [IO.Compression.ZipFile]::ExtractToDirectory("$PWD/artifacts/Frpc-WinUI-preview-x64-$edition.zip",$temp)
+ [IO.Compression.ZipFile]::ExtractToDirectory("$PWD/artifacts/Frpc-WinUI-0.9.0-x64-$edition.zip",$temp)
  New-Item -ItemType Directory "$temp/data" | Out-Null
  '{"CloseTray":false,"Files":["data/test.toml"]}'|Set-Content "$temp/data/settings.json"
  if($Navigation){

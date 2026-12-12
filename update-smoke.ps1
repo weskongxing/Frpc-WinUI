@@ -28,11 +28,11 @@ foreach($edition in 'Full','Lite'){
     'bundled'|Set-Content "$work/mock/frpc.exe"
     $edition|Set-Content "$work/mock/edition.txt"
     [IO.Compression.ZipFile]::CreateFromDirectory("$work/mock","$job/package.zip")
-    $item=@{Flavor=$edition;Arch='x64';File="Frpc-WinUI-0.0.2-x64-$edition.zip";Sha256=(Get-FileHash "$job/package.zip").Hash;Size=(Get-Item "$job/package.zip").Length}
-    @{Version='0.0.2';Packages=@($item)}|ConvertTo-Json -Depth 4|Set-Content "$job/manifest.json"
+    $item=@{Flavor=$edition;Arch='x64';File="Frpc-WinUI-0.9.1-x64-$edition.zip";Sha256=(Get-FileHash "$job/package.zip").Hash;Size=(Get-Item "$job/package.zip").Length}
+    @{Version='0.9.1';Packages=@($item)}|ConvertTo-Json -Depth 4|Set-Content "$job/manifest.json"
     $sig=$key.SignData([IO.File]::ReadAllBytes("$job/manifest.json"),[Security.Cryptography.HashAlgorithmName]::SHA256)
     [IO.File]::WriteAllBytes("$job/manifest.sig",$sig)
-    $p=Start-Process "$job/Updater.exe" -ArgumentList "2147483646 $edition v0.0.2" -PassThru -WindowStyle Hidden -Wait
+    $p=Start-Process "$job/Updater.exe" -ArgumentList "2147483646 $edition v0.9.1" -PassThru -WindowStyle Hidden -Wait
     if($p.ExitCode -ne [int]$fail){Get-Content "$job/failure.txt";throw 'exit status mismatch'}
     if($fail -and !(Test-Path "$root/restored.flag")){throw 'restart failed'}
     if((Get-Content "$root/version.txt") -ne $(if($fail){'old'}else{'new'})){throw 'wrong version'}

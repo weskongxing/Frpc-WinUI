@@ -66,9 +66,17 @@ public sealed partial class MainPage
     }
     void Switch(string title, string text, bool initial, Action<bool> change)
     {
-        var sw = new Microsoft.UI.Xaml.Controls.ToggleSwitch { IsOn = initial };
-        sw.Toggled += (_, _) => { try { change(sw.IsOn); Save(); } catch (Exception ex) { Warn(ex.Message); } };
-        Row(title, text, sw);
+        var sw = CompactSwitch(initial);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sw, L(title));
+        string State() => locale == 2 ? (sw.IsOn ? "On" : "Off") : (sw.IsOn ? "开" : "关");
+        var caption = Label(State());
+        caption.TextAlignment = Microsoft.UI.Xaml.TextAlignment.Right;
+        caption.Width = 34;
+        var panel = new Microsoft.UI.Xaml.Controls.StackPanel { Orientation = Microsoft.UI.Xaml.Controls.Orientation.Horizontal, Spacing = 12, HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Right };
+        panel.Children.Add(caption);
+        panel.Children.Add(sw);
+        sw.Toggled += (_, _) => { try { change(sw.IsOn); caption.Text = State(); Save(); } catch (Exception ex) { Warn(ex.Message); } };
+        Row(title, text, panel);
     }
     void Behavior()
     {

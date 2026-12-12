@@ -7,7 +7,7 @@ namespace FrpcWinUI;
 
 public sealed partial class MainPage
 {
-    static readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(4), DefaultRequestHeaders = { { "User-Agent", "Frpc-WinUI/0.0.1" } } };
+    static readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(4), DefaultRequestHeaders = { { "User-Agent", "Frpc-WinUI/0.9.0" } } };
     readonly HashSet<string> downloading = new();
     static string Digest(string file)
     {
@@ -63,6 +63,60 @@ public sealed partial class MainPage
         }
         catch (Exception ex) { Warn(ex.Message); }
     }
+    async void RemoveEngine(string engine, string file)
+    {
+        try
+        {
+            var root = Core(engine, "默认");
+            var hash = Digest(file);
+            var targets = new List<string> { file };
+            if (file != root && File.Exists(root) && Digest(root) == hash) targets.Add(root);
+            var paths = string.Join(Environment.NewLine, targets.Select(x => Path.GetRelativePath(Root, x)));
+            var message = "将删除以下内核文件" + Environment.NewLine + paths;
+            if (targets.Contains(root)) message += "\n移除后请重新设置默认内核。";
+            if (await Dialog("移除内核", Label(message), "移除").ShowAsync() != ContentDialogResult.Primary) return;
+            if (active.Values.Any(p => targets.Contains(p.StartInfo.FileName, StringComparer.OrdinalIgnoreCase)))
+                throw new IOException("请先停止使用此内核的隧道");
+            if (targets.Any(path => Digest(path) != hash)) throw new IOException("内核已改变，请重新选择");
+            var staged = new Dictionary<string, string>();
+            var previous = new Dictionary<string, string>(prefs.Versions);
+            try
+            {
+                foreach (var path in targets)
+                {
+                    var temporary = path + "." + Guid.NewGuid().ToString("N") + ".pending";
+                    File.Move(path, temporary);
+                    staged.Add(path, temporary);
+                }
+                foreach (var id in prefs.Files.Where(id => targets.Contains(Binary(id), StringComparer.OrdinalIgnoreCase)))
+                    prefs.Versions.Remove(id);
+                Persist();
+            }
+            catch
+            {
+                prefs.Versions = previous;
+                foreach (var pair in staged) File.Move(pair.Value, pair.Key);
+                throw;
+            }
+            foreach (var path in staged.Values) File.Delete(path);
+            if (file != root)
+            {
+                var folder = Path.GetDirectoryName(file)!;
+                if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+            }
+            Render();
+        }
+        catch (Exception ex) { Warn(ex.Message); }
+    }
+
+    StackPanel EngineActions(string engine, string file, Button action)
+    {
+        var panel = new StackPanel { Orientation = Microsoft.UI.Xaml.Controls.Orientation.Horizontal, Spacing = 8 };
+        panel.Children.Add(Btn("移除", () => RemoveEngine(engine, file)));
+        panel.Children.Add(action);
+        return panel;
+    }
+
     void Engines()
     {
         Tools.Children.Add(Btn("导入内核", ImportEngine));
@@ -70,7 +124,8 @@ public sealed partial class MainPage
         {
             var path = Core(engine, "默认");
             Body.Children.Add(Label(engine == "frpc" ? "FRP 客户端" : "Cloudflare Tunnel", 20));
-            Row(engine + ".exe", File.Exists(path) ? "默认内核   ·   " + File.GetLastWriteTime(path).ToString("yyyy-MM-dd") : "尚未安装   ·   按需下载", FetchButton(engine));
+            var fetch = FetchButton(engine);
+            Row(engine + ".exe", File.Exists(path) ? "默认内核   ·   " + File.GetLastWriteTime(path).ToString("yyyy-MM-dd") : "尚未安装   ·   按需下载", File.Exists(path) ? EngineActions(engine, path, fetch) : fetch);
             var folder = Path.Combine(Root, "cores", engine);
             if (!Directory.Exists(folder)) continue;
             var hash = File.Exists(path) ? Digest(path) : null;
@@ -80,7 +135,7 @@ public sealed partial class MainPage
                 if (!File.Exists(file)) continue;
                 var current = hash != null && Digest(file) == hash;
                 var button = Btn(current ? "当前默认" : "设为默认", () => SetDefault(engine, file)); button.IsEnabled = !current;
-                Row(Path.GetFileName(dir), Path.GetRelativePath(Root, file), button);
+                Row(Path.GetFileName(dir), Path.GetRelativePath(Root, file), EngineActions(engine, file, button));
             }
         }
     }

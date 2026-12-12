@@ -45,7 +45,7 @@ public sealed partial class MainPage
             return box;
         }
         var type = PickValue(panel, "代理协议", ["tcp", "udp", "http", "https", "stcp", "sudp", "xtcp", "tcpmux"], Get("type", "tcp"));
-        type.IsEnabled = source["type"] == null;
+
         if (source["type"] != null && Get("type") != (string)type.SelectedItem) throw new Exception("无法编辑此协议");
         var existing = source["plugin"] as JsonObject;
         var pluginType = existing?["type"]?.ToString() ?? "";
@@ -114,6 +114,13 @@ public sealed partial class MainPage
             var item = source.DeepClone().AsObject();
             var kind = (string)type.SelectedItem;
             item["name"] = title;
+            if (kind != Get("type", kind))
+            {
+                foreach (var field in new[] { "remotePort", "customDomains", "subdomain", "locations", "hostHeaderRewrite", "httpUser", "httpPassword", "multiplexer", "secretKey", "allowUsers", "requestHeaders", "responseHeaders", "routeByHTTPUser", "httpHeaderRoute", "loadBalancer", "natTraversal" })
+                {
+                    item.Remove(field);
+                }
+            }
             item["type"] = kind;
             if (!custom)
             {

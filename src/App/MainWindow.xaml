@@ -6,7 +6,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:FrpcWinUI"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    Title="Frpc WinUI    0.0.1"
+    Title="Frpc WinUI    0.9.0"
     mc:Ignorable="d">
     <Window.SystemBackdrop>
         <MicaBackdrop />
@@ -18,11 +18,18 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <TitleBar x:Name="AppTitleBar" Title="Frpc WinUI    0.0.1">
-            <TitleBar.IconSource>
-                <ImageIconSource ImageSource="Assets/AppIcon.ico" />
-            </TitleBar.IconSource>
-        </TitleBar>
+        <Grid x:Name="CaptionArea">
+            <TitleBar x:Name="AppTitleBar" IsPaneToggleButtonVisible="True" Title="Frpc WinUI    0.9.0">
+                <TitleBar.IconSource>
+                    <ImageIconSource ImageSource="Assets/AppIcon.png" />
+                </TitleBar.IconSource>
+            </TitleBar>
+            <Button x:Name="HistoryButton" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    IsEnabled="False" Width="46" Height="32" Style="{StaticResource SubtleButtonStyle}"
+                    AutomationProperties.Name="返回" ToolTipService.ToolTip="返回">
+                <FontIcon Glyph="&#xE72B;" FontSize="14"/>
+            </Button>
+        </Grid>
 
         <!--
             The Frame hosts pages for your application content. Add your UI to

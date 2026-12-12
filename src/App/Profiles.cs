@@ -114,7 +114,7 @@ public sealed partial class MainPage
                     prefs.Names[k] = previousName; prefs.Links[k] = previousServer; WriteProfile(k, original); throw;
                 }
                 Render();
-                if (active.ContainsKey(k)) Warn("重启隧道后生效。");
+                RestartIfRunning(k);
             }
         }
         catch (Exception ex) { Warn(ex.Message); }

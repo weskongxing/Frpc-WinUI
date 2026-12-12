@@ -1,4 +1,4 @@
-param([switch]$Initialize,[string]$Directory,[string]$Version='0.0.1')
+param([switch]$Initialize,[string]$Directory,[string]$Version='0.9.0')
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $name='Frpc-WinUI-Release-P256-v1'

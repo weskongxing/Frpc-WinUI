@@ -12,18 +12,35 @@ namespace FrpcWinUI;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    public new static MainWindow Current { get; private set; } = null!; public MainWindow()
+    public new static MainWindow Current { get; private set; } = null!; internal Microsoft.UI.Xaml.Controls.Button History => HistoryButton;
+    internal Microsoft.UI.Xaml.Controls.TitleBar Caption => AppTitleBar;
+    public MainWindow()
     {
-        InitializeComponent(); Current = this; Title = "Frpc WinUI"; SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
+        InitializeComponent(); Current = this; Title = "Frpc WinUI    0.9.0"; SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        CaptionArea.Loaded += (_, _) =>
+        {
+            PositionHistory();
+            CaptionArea.XamlRoot.Changed += (_, _) => PositionHistory();
+        };
+        CaptionArea.SizeChanged += (_, _) => PositionHistory();
 
         AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets/AppIcon.ico"));
 
         // Navigate the root frame to the main page on startup.
         RootFrame.Navigate(typeof(MainPage));
     }
+
+    void PositionHistory()
+    {
+        if (CaptionArea.XamlRoot is null) return;
+        var scale = CaptionArea.XamlRoot.RasterizationScale;
+        var inset = AppWindow.TitleBar.RightInset / scale;
+        if (inset <= 0) inset = 138;
+        HistoryButton.Width = inset / 3;
+        HistoryButton.Margin = new Thickness(0, 0, inset, 0);
+        AppTitleBar.Margin = new Thickness(0, 0, inset + HistoryButton.Width, 0);
+    }
 }
-
-
