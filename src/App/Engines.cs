@@ -7,7 +7,7 @@ namespace FrpcWinUI;
 
 public sealed partial class MainPage
 {
-    static readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(4), DefaultRequestHeaders = { { "User-Agent", "Frpc-WinUI/0.9.0" } } };
+    static readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(4), DefaultRequestHeaders = { { "User-Agent", "Frpc-WinUI/1.0.0" } } };
     readonly HashSet<string> downloading = new();
     static string Digest(string file)
     {

@@ -16,7 +16,7 @@ public sealed partial class MainWindow : Window
     internal Microsoft.UI.Xaml.Controls.TitleBar Caption => AppTitleBar;
     public MainWindow()
     {
-        InitializeComponent(); Current = this; Title = "Frpc WinUI    0.9.0"; SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
+        InitializeComponent(); Current = this; Title = "Frpc WinUI"; SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);

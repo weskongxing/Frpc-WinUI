@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $dir=Join-Path $PWD "artifacts/formats-$([guid]::NewGuid())"
-[IO.Compression.ZipFile]::ExtractToDirectory("$PWD/artifacts/Frpc-WinUI-0.9.0-x64-Lite.zip",$dir)
+[IO.Compression.ZipFile]::ExtractToDirectory("$PWD/artifacts/Frpc-WinUI-1.0.0-x64-Lite.zip",$dir)
 $asm=[Reflection.Assembly]::LoadFrom("$dir/FrpcWinUI.dll")
 $cls=$asm.GetType('FrpcWinUI.MainPage',$true)
 $flags=[Reflection.BindingFlags]'NonPublic,Static'

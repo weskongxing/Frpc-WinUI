@@ -7,7 +7,7 @@ namespace FrpcWinUI;
 public sealed partial class MainPage
 {
     IEnumerable<string> Records => prefs.Files.Concat(prefs.Servers);
-    string ServerFor(string k) => prefs.Links.TryGetValue(k, out var s) ? s : throw new IOException("请先关联服务器");
+    string ServerFor(string k) => prefs.Links.TryGetValue(k, out var s) && prefs.Servers.Contains(s) ? s : throw new IOException("请先关联服务器");
     string Compose(string k)
     {
         var server = ServerFor(k);
@@ -105,19 +105,56 @@ public sealed partial class MainPage
             try { Split(f, ReadProfile(f), true); } catch (Exception ex) { Warn(ex.Message); }
         }
     }
+    readonly HashSet<string> removing = new();
     async void RemoveRecord(string k)
     {
+        bool server = prefs.Servers.Contains(k);
+        var affected = server ? prefs.Files.Where(f => prefs.Links.GetValueOrDefault(f) == k).ToArray() : new[] { k };
+        if (removing.Count != 0) return;
+        removing.Add(k);
+        removing.UnionWith(affected);
         try
         {
-            if (active.ContainsKey(k) || prefs.Links.ContainsValue(k)) { Warn("请先停止隧道，并将关联隧道改绑或删除。"); return; }
-            if (await Dialog("删除配置", Label("将永久删除本地配置文件  ·  " + NameOf(k)), "删除").ShowAsync() != ContentDialogResult.Primary) return;
-            if (active.ContainsKey(k) || prefs.Links.ContainsValue(k)) return;
+            bool running = affected.Any(active.ContainsKey);
+            var prompt = !running ? "将永久删除本地配置文件" : server
+                ? "当前服务器正被一个或多个隧道使用，是否强制删除，这将永久删除本地配置文件"
+                : "当前隧道正在使用中，是否强制删除，这将永久删除本地配置文件";
+            if (await Dialog("删除配置", Label(L(prompt) + " · " + NameOf(k)), running ? "强制删除" : "删除").ShowAsync() != ContentDialogResult.Primary) return;
+            bool keep = false;
+            if (server && affected.Length > 0)
+            {
+                var choice = Dialog("如何处理关联隧道？", Label($"共 {affected.Length} 条关联隧道。保留将停止隧道并清空服务器选择，一并删除将永久删除这些隧道的本地配置文件。"), "保留");
+                choice.SecondaryButtonText = L("一并删除");
+                var result = await choice.ShowAsync();
+                if (result == ContentDialogResult.None) return;
+                keep = result == ContentDialogResult.Primary;
+            }
+            if (locked || !writable) throw new IOException("当前无法修改配置");
+            foreach (var id in affected)
+            {
+                if (!active.TryGetValue(id, out var process)) continue;
+                restarting.Remove(process);
+                if (!process.HasExited) process.Kill(true);
+            }
+            // Let the exit handlers release temporary files before removing profiles.
+            for (int i = 0; i < 200 && affected.Any(active.ContainsKey); i++) await Task.Delay(25);
+            if (affected.Any(active.ContainsKey)) throw new IOException("隧道未能及时停止，已保留配置");
             var snapshot = JsonSerializer.Serialize(prefs);
-            Forget(k);
+            // Missing keys identify legacy profiles. Empty values mean deliberately detached.
+            if (keep) foreach (var id in affected) prefs.Links[id] = "";
+            var deleted = server && !keep ? affected.Append(k).ToArray() : new[] { k };
+            foreach (var id in deleted) Forget(id);
             try { Persist(); } catch { prefs = JsonSerializer.Deserialize<Options>(snapshot)!; throw; }
-            Erase(k); Render();
+            var errors = new List<string>();
+            foreach (var id in deleted)
+            {
+                try { Erase(id); } catch (Exception ex) { errors.Add(ex.Message); }
+            }
+            Render();
+            if (errors.Count > 0) Warn(string.Join(Environment.NewLine, errors));
         }
         catch (Exception ex) { Warn(ex.Message); Render(); }
+        finally { removing.Clear(); }
     }
     void Servers()
     {

@@ -8,7 +8,7 @@
 <NavigationViewItem Content="内核" Icon="Download"/>
 <NavigationViewItem Content="日志" Icon="Document"/>
 </NavigationView.MenuItems>
-<NavigationView.FooterMenuItems><NavigationViewItem Content="关于" Icon="Help"/></NavigationView.FooterMenuItems>
+<NavigationView.FooterMenuItems><NavigationViewItem Content="关于" Icon="Help" SelectsOnInvoked="False" x:Name="AboutItem"/></NavigationView.FooterMenuItems>
 <Grid Padding="26,18,26,18" RowSpacing="12">
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
 <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

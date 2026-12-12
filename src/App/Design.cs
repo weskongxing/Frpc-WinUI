@@ -67,13 +67,12 @@ public sealed partial class MainPage
         var glyph = title switch
         {
             "静默启动" => "\uE708",
-            "自动连接" => "\uE701",
             "界面语言" => "\uE774",
             "应用锁" => "\uEA18",
             "管理主密码" => "\uE8D7",
             "空闲锁定" => "\uE823",
             "立即锁定" => "\uE72E",
-            "Frpc WinUI  ·  0.9.0" => "\uE895",
+            "Frpc WinUI  ·  1.0.0" => "\uE895",
             "主题" => "\uE790",
             "窗口材质" => "\uE91F",
             "强调色" => "\uE771",

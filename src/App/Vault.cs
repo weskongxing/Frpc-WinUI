@@ -218,6 +218,6 @@ public sealed partial class MainPage
     void AutoStart()
     {
         if (Protected && master == null) return;
-        if (prefs.AutoConnect) foreach (var k in prefs.Files.Where(prefs.Auto.Contains)) Start(k);
+        foreach (var k in prefs.Files.Where(prefs.Auto.Contains)) Start(k);
     }
 }

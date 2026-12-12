@@ -6,7 +6,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:FrpcWinUI"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    Title="Frpc WinUI    0.9.0"
+    Title="Frpc WinUI"
     mc:Ignorable="d">
     <Window.SystemBackdrop>
         <MicaBackdrop />
@@ -19,7 +19,7 @@
         </Grid.RowDefinitions>
 
         <Grid x:Name="CaptionArea">
-            <TitleBar x:Name="AppTitleBar" IsPaneToggleButtonVisible="True" Title="Frpc WinUI    0.9.0">
+            <TitleBar x:Name="AppTitleBar" IsPaneToggleButtonVisible="True" Title="Frpc WinUI">
                 <TitleBar.IconSource>
                     <ImageIconSource ImageSource="Assets/AppIcon.png" />
                 </TitleBar.IconSource>

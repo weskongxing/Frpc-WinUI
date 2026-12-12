@@ -48,7 +48,7 @@ public sealed partial class MainPage
 
             var servers = prefs.Servers.Where(x => Cloud(x) == cloud).ToList();
             if (servers.Count == 0) { Warn("请先在代理页新建对应的服务器"); return; }
-            var choice = new ComboBox { ItemsSource = servers.Select(NameOf).ToArray(), SelectedIndex = k == null ? 0 : servers.IndexOf(ServerFor(k)) };
+            var choice = new ComboBox { ItemsSource = servers.Select(NameOf).ToArray(), SelectedIndex = k == null ? 0 : servers.IndexOf(prefs.Links.GetValueOrDefault(k, "")) };
             Selector(p, "服务器选择", choice);
             var original = k == null ? "" : ReadProfile(k);
             var model = k == null || cloud ? new JsonObject() : Model(k, original);
@@ -105,7 +105,7 @@ public sealed partial class MainPage
             {
                 if (ReadProfile(k) != original) throw new IOException("配置已变更");
                 var previousName = NameOf(k);
-                var previousServer = ServerFor(k);
+                var previousServer = prefs.Links.GetValueOrDefault(k, "");
                 WriteProfile(k, value);
                 prefs.Names[k] = name.Text.Trim(); prefs.Links[k] = selected;
                 try { Persist(); }

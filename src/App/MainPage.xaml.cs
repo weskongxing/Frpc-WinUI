@@ -25,7 +25,6 @@ public sealed partial class MainPage : Page
     {
         public Dictionary<string, string> Names { get; set; } = new();
         public bool Silent { get; set; }
-        public bool AutoConnect { get; set; } = true;
         public List<string> Servers { get; set; } = new();
         public Dictionary<string, string> Links { get; set; } = new();
         public bool MinTray { get; set; }
@@ -58,6 +57,7 @@ public sealed partial class MainPage : Page
         var back = new Stack<object>(); object? last = null; bool returning = false;
         MainWindow.Current.Caption.PaneToggleRequested += (_, _) => { if (!locked) Nav.IsPaneOpen = !Nav.IsPaneOpen; };
         MainWindow.Current.History.Click += (_, _) => { if (!locked && back.Count > 0) { returning = true; Nav.SelectedItem = back.Pop(); } };
+        Nav.ItemInvoked += (_, e) => { if (!locked && e.InvokedItemContainer == AboutItem) ShowAbout(); };
         SetupTray(); Localize(); Nav.SelectionChanged += (_, e) =>
         {
             if (!returning && last != null && last != e.SelectedItem) back.Push(last);
@@ -117,12 +117,28 @@ public sealed partial class MainPage : Page
         box.SelectionChanged += (_, _) => { change(box.SelectedIndex); Save(); Appearance(); };
         Row(title, desc, box);
     }
+    async void ShowAbout()
+    {
+        var panel = new StackPanel { Spacing = 10, MinWidth = 300, HorizontalAlignment = HorizontalAlignment.Center };
+        panel.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png")), Width = 96, Height = 96 });
+        var title = Label("Frpc WinUI", 24);
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        panel.Children.Add(title);
+        var version = Label($"{Trust.Installed}   ·   Windows x64");
+        version.HorizontalAlignment = HorizontalAlignment.Center;
+        panel.Children.Add(version);
+        var url = "https://github.com/" + Trust.Source;
+        panel.Children.Add(new HyperlinkButton { Content = url, NavigateUri = new Uri(url), HorizontalAlignment = HorizontalAlignment.Center });
+        var dialog = Dialog("关于", panel, "");
+        dialog.CloseButtonText = L("关闭");
+        await dialog.ShowAsync();
+    }
     void Render()
     {
         Heading.Text = L(tab); Tools.Children.Clear(); Body.Children.Clear(); states.Clear(); buttons.Clear(); Scroller.ChangeView(null, 0, null);
         if (tab == "设置")
         {
-            Body.Children.Add(Label("版本和更新", 19)); Row("Frpc WinUI  ·  0.9.0", "GitHub Releases   /   Windows x64", Btn("检查更新", CheckUpdate)); Row("导入配置", "TOML、YAML、JSON", Btn("导入配置", Import)); Behavior(); Security();
+            Body.Children.Add(Label("版本和更新", 19)); Row("Frpc WinUI  ·  1.0.0", "GitHub Releases   /   Windows x64", Btn("检查更新", CheckUpdate)); Row("导入配置", "TOML、YAML、JSON", Btn("导入配置", Import)); Behavior(); Security();
             Row("主密码", Protected ? (master == null ? "已加密 · 等待解锁" : "已解锁 · 停止全部隧道后可锁定") : "便携明文存储，启用后加密配置文件", master == null ? Btn(Protected ? "解锁" : "启用", Unlock) : Btn("锁定", Lock));
             if (master != null) Row("管理主密码", "更改密码或恢复为便携明文存储", Btn("管理", ChangeMaster));
             Body.Children.Add(Label("外观和布局", 19));
@@ -134,7 +150,6 @@ public sealed partial class MainPage : Page
             Categories(); return;
         }
         if (tab == "内核") { try { Engines(); } catch (Exception ex) { Warn(ex.Message); } return; }
-        if (tab == "关于") { Body.Children.Add(Label("Frpc WinUI   0.9.0", 22)); Body.Children.Add(Label("Windows x64   ·   开发预览")); return; }
         if (tab == "日志")
         {
             Journal(); return;
@@ -174,7 +189,9 @@ public sealed partial class MainPage : Page
             states[f] = Label(""); actions.Children.Add(states[f]);
             if (tab == "隧道") Actions(f, actions);
             actions.Children.Add(buttons[f] = Btn("启动", () => { if (active.TryGetValue(f, out var proc)) Stop(proc); else Start(f); }));
-            var serverName = prefs.Links.TryGetValue(f, out var id) ? NameOf(id) : "待迁移";
+            var linked = prefs.Links.TryGetValue(f, out var id) && prefs.Servers.Contains(id);
+            buttons[f].IsEnabled = linked;
+            var serverName = linked ? NameOf(id!) : L("未选择服务器");
             Row(NameOf(f), serverName + "   ·   " + Engine(f) + "   ·   " + prefs.Versions.GetValueOrDefault(f, "默认") + (prefs.Auto.Contains(f) ? "   ·   自动启动" : ""), actions); rows.Add((Body.Children.Last(), NameOf(f) + " " + serverName + " " + Engine(f)));
         }
         Refresh();
@@ -219,7 +236,7 @@ public sealed partial class MainPage : Page
     }
     void Start(string key)
     {
-        if (locked || active.ContainsKey(key)) return;
+        if (locked || removing.Contains(key) || active.ContainsKey(key) || !prefs.Files.Contains(key) || !prefs.Servers.Contains(prefs.Links.GetValueOrDefault(key, ""))) return;
         RuntimeFile? runtime = null;
         try
         {

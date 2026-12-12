@@ -1,12 +1,18 @@
-param([switch]$Encrypted,[switch]$Navigation,[switch]$AppLock)
+param([switch]$AutoStart,[switch]$Encrypted,[switch]$Navigation,[switch]$AppLock)
 $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
 Add-Type -AssemblyName UIAutomationClient
 foreach($edition in 'Lite','Full'){
  $temp=Join-Path $PWD ("artifacts/测试 "+[guid]::NewGuid())
- [IO.Compression.ZipFile]::ExtractToDirectory("$PWD/artifacts/Frpc-WinUI-0.9.0-x64-$edition.zip",$temp)
+ [IO.Compression.ZipFile]::ExtractToDirectory("$PWD/artifacts/Frpc-WinUI-1.0.0-x64-$edition.zip",$temp)
  New-Item -ItemType Directory "$temp/data" | Out-Null
  '{"CloseTray":false,"Files":["data/test.toml"]}'|Set-Content "$temp/data/settings.json"
+ if($AutoStart){
+    $config=Get-Content "$temp/data/settings.json"|ConvertFrom-Json -AsHashtable
+    $config.AutoConnect=$false
+    $config.Auto=@('data/test.toml')
+    $config|ConvertTo-Json|Set-Content "$temp/data/settings.json"
+ }
  if($Navigation){
     $config=Get-Content "$temp/data/settings.json"|ConvertFrom-Json -AsHashtable
     $config.Material=3
@@ -48,6 +54,12 @@ foreach($edition in 'Lite','Full'){
  $gui=Start-Process "$temp/FrpcWinUI.exe" -WorkingDirectory $temp -PassThru
  Start-Sleep -Seconds 3
  $gui.Refresh()
+ $deadline=[datetime]::UtcNow.AddSeconds(25)
+ while(!$gui.HasExited -and !$gui.MainWindowHandle -and [datetime]::UtcNow -lt $deadline){
+    Start-Sleep -Milliseconds 250
+    $gui.Refresh()
+ }
+ if(!$gui.MainWindowHandle){throw "$edition window unavailable, exit $($gui.ExitCode)"}
  "$edition $($gui.MainWindowTitle) exit $($gui.ExitCode)"
  $root=[Windows.Automation.AutomationElement]::FromHandle($gui.MainWindowHandle)
  function Invoke-TestControl($name){
@@ -89,7 +101,8 @@ foreach($edition in 'Lite','Full'){
         if($gui.HasExited){throw "Exited on $page"}
     }
  }
- Invoke-TestControl '全部启动'
+ if($gui.MainWindowTitle -ne 'Frpc WinUI'){throw 'Unexpected title'}
+ if(!$AutoStart){Invoke-TestControl '全部启动'}
  Start-Sleep -Seconds 2
  $client=[Net.Sockets.TcpClient]::new('127.0.0.1',$forward)
  $client.GetStream().WriteByte(47)
